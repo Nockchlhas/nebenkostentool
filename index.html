@@ -156,7 +156,7 @@ function render(){
 const BUF=()=>{const b=cfg.forecast&&cfg.forecast.buf;return (b===undefined||b===''||isNaN(+b)?2:+b)/100};
 function vOv(){
   const C=calc(year),F=forecast(year+1),items=costs[year]||[];let h='';
-  const miss=items.filter(i=>!i.beleg);
+  const miss=items.filter(i=>!i.beleg&&!i.nb);
   const Os={J:ownerCalc('J',year,C),B:ownerCalc('B',year,C)};
   const cost=r2(Object.values(C.T).reduce((x,y)=>x+y,0)),inc=r2(Os.J.vz+Os.B.vz),bal=r2(inc-cost);
   const vzm=r2(Os.J.vzm+Os.B.vzm),need=F.total*(1+BUF())/12,d=r2(need-vzm);
@@ -187,7 +187,7 @@ function vOv(){
 let rgF='all';
 function vRg(){
   const all=(costs[year]||[]).slice().sort((a,b)=>(a.date||'')<(b.date||'')?-1:1);
-  const miss=all.filter(i=>!i.beleg),tot=r2(all.reduce((x,i)=>x+(+i.amount||0),0));
+  const miss=all.filter(i=>!i.beleg&&!i.nb),tot=r2(all.reduce((x,i)=>x+(+i.amount||0),0));
   const items=rgF==='miss'?miss:all;
   let h=`<div class="card"><div class="row"><div><div class="mu">Rechnungen ${year}</div><div class="big">${eur(tot)}</div><div class="mu">${all.length} Posten · ${all.length-miss.length} mit Beleg${miss.length?` · <span class="wa">${miss.length} ohne</span>`:''}</div></div><button class="b" data-act="new">+ Neu</button></div>
   <div class="row w" style="margin-top:10px;justify-content:flex-start"><button class="b ${rgF==='all'?'':'s'}" data-act="rgf" data-f="all">Alle</button><button class="b ${rgF==='miss'?'':'s'}" data-act="rgf" data-f="miss">Ohne Beleg (${miss.length})</button></div></div>`;
@@ -195,8 +195,8 @@ function vRg(){
   const keys=Object.keys(ARTS).concat([...new Set(items.map(i=>i.art))].filter(k=>!ARTS[k]));
   for(const k of keys){
     const it=items.filter(i=>i.art===k);if(!it.length)continue;
-    const sum=r2(it.reduce((x,i)=>x+(+i.amount||0),0)),m=it.filter(i=>!i.beleg).length;
-    h+=`<details class="card" data-sec="rg_${esc(k)}" data-def="1"><summary><span>${esc(ARTS[k]?.[0]||k)}${m?` <span class="wa" style="font-size:12px;font-weight:400">· ${m} ohne Beleg</span>`:''}</span><span>${eur(sum)}</span></summary>${it.map(i=>`<div class="inv" data-act="edit" data-id="${i.id}"><div class="d">${esc((i.date||'').slice(8,10)+'.'+(i.date||'').slice(5,7)+'.')}</div><div class="t"><div>${esc(i.label||'')}</div><div class="mu ell">${i.beleg?'📎 '+esc(i.beleg):'<span class="wa">⚠ Beleg fehlt</span>'}</div></div><div class="a">${eur(i.amount)}</div></div>`).join('')}</details>`;
+    const sum=r2(it.reduce((x,i)=>x+(+i.amount||0),0)),m=it.filter(i=>!i.beleg&&!i.nb).length;
+    h+=`<details class="card" data-sec="rg_${esc(k)}" data-def="1"><summary><span>${esc(ARTS[k]?.[0]||k)}${m?` <span class="wa" style="font-size:12px;font-weight:400">· ${m} ohne Beleg</span>`:''}</span><span>${eur(sum)}</span></summary>${it.map(i=>`<div class="inv" data-act="edit" data-id="${i.id}"><div class="d">${esc((i.date||'').slice(8,10)+'.'+(i.date||'').slice(5,7)+'.')}</div><div class="t"><div>${esc(i.label||'')}</div><div class="mu ell">${i.beleg?'📎 '+esc(i.beleg):i.nb?'○ Kein Beleg'+(i.why?': '+esc(i.why):''):'<span class="wa">⚠ Beleg fehlt</span>'}</div></div><div class="a">${eur(i.amount)}</div></div>`).join('')}</details>`;
   }
   if(!items.length)h+='<div class="card mu">Keine Rechnungen'+(rgF==='miss'?' ohne Beleg ✓':'')+'.</div>';
   h+=`<details class="card" data-sec="bel"><summary>Belege vom Gerät zuordnen</summary><div class="row w"><button class="b s" data-act="pick">Belegdateien wählen</button><span class="mu">Nur die Dateinamen werden gemerkt, die Dateien bleiben auf dem Gerät.</span></div>`;
@@ -210,7 +210,9 @@ function formDraft(){
   <div><label>Betrag € (gezahlt in ${year})</label><input id="d_amount" type="number" step="0.01" value="${esc(d.amount)}"></div>
   <div><label>Datum</label><input id="d_date" type="date" value="${esc(d.date)}"></div>
   <div><label>Bezeichnung</label><input id="d_label" value="${esc(d.label)}"></div></div>
-  <div class="mu">${esc(d.beleg||'')}</div>
+  <div style="margin-top:8px"><label class="mu sm">Beleg (Dateiname)</label><input id="d_beleg" value="${esc(d.beleg||'')}" placeholder="z. B. Rechnung.pdf"></div>
+  <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="d_nb" style="width:auto" ${d.nb?'checked':''}> Kein Beleg vorhanden</label>
+  <div style="margin-top:6px"><label class="mu sm">Grund (optional)</label><input id="d_why" value="${esc(d.why||'')}" placeholder="z. B. Dauerauftrag, nur Kontoauszug"></div>
   <div class="row w" style="margin-top:8px"><button class="b" data-act="dsave">Übernehmen</button><button class="b s" data-act="dcancel">Abbrechen</button>${d.id?'<button class="b d" data-act="ddel">Löschen</button>':''}</div></div>`;
 }
 function vZl(){
@@ -231,7 +233,7 @@ function vZl(){
 }
 function mrow(m){return `<div class="grid" style="margin:6px 0"><div><label>${esc(m.t)} – Zählernummer</label><input data-meter="${esc(m.id)}" data-f="nr" value="${esc(m.nr)}"></div><div><label>aktiv ab</label><input type="date" data-meter="${esc(m.id)}" data-f="from" value="${esc(m.from)}"></div></div>`}
 function vAb(){
-  const C=calc(year),miss=(costs[year]||[]).filter(i=>!i.beleg).length;
+  const C=calc(year),miss=(costs[year]||[]).filter(i=>!i.beleg&&!i.nb).length;
   let h=`<div class="card"><div class="mu">Abrechnung ${year}</div><div class="big ${miss?'wa':'ok'}">${miss?'Entwurf':'Vollständig ✓'}</div>
   <div class="mu">${miss?miss+' Beleg'+(miss>1?'e':'')+' fehlen noch · ':''}Wasser ${C.mode==='verbrauch'?'nach Zähler ('+f2(C.price)+' €/m³)':'nach Fläche'}</div></div>`;
   h+=`<div class="card"><h2>Eigentümer</h2>`;
@@ -405,7 +407,7 @@ document.addEventListener('click',async ev=>{
   else if(k==='edit'){const i=costs[year].find(x=>x.id===a.dataset.id);draft={...i};render();window.scrollTo(0,0)}
   else if(k==='dcancel'){draft=null;render()}
   else if(k==='dsave'){
-    const d=draft;d.art=$('#d_art').value;d.amount=r2($('#d_amount').value);d.date=$('#d_date').value;d.label=$('#d_label').value;
+    const d=draft;d.art=$('#d_art').value;d.amount=r2($('#d_amount').value);d.date=$('#d_date').value;d.label=$('#d_label').value;d.beleg=$('#d_beleg').value.trim();d.nb=!d.beleg&&$('#d_nb').checked;d.why=d.nb?$('#d_why').value.trim():'';
     if(!d.amount){busy='Bitte Betrag eingeben.';render();return}
     if(d.id){costs[year]=costs[year].map(x=>x.id===d.id?d:x)}else{d.id=uid();costs[year].push(d)}
     draft=null;busy='';await saveCosts(year);render()}
