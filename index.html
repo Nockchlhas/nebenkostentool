@@ -50,7 +50,7 @@ details.card>summary{font-weight:600;font-size:16px;cursor:pointer;list-style:no
 <nav id="nav"></nav>
 <div id="viewer"><div class="vh"><b id="vt"></b><button class="b s" data-act="vz" data-d="-1">−</button><button class="b s" data-act="vz" data-d="1">+</button><button class="b" data-act="vclose">Schließen</button></div><div class="vb" id="vb"></div></div>
 <script>
-const APP_VERSION='1.9.0',APP_DATE='15.12.2026';
+const APP_VERSION='1.9.1',APP_DATE='15.12.2026';
 let ARTS={},OLD_ARTS=[];
 const WATER={wasser:'Wasser/Abwasser (nach Fläche)',wasser_var:'Wasser/Abwasser (Verbrauch)',wasser_fix:'Wasser: feste Anteile (nach Fläche)'};
 function buildArts(){
@@ -540,7 +540,7 @@ function impInput(){let i=document.getElementById('impf');if(!i){i=document.crea
   const ys=[];for(let y=2026;y<=2032;y++)ys.push(y);
   $('#year').innerHTML=ys.map(y=>`<option ${y===year?'selected':''}>${y}</option>`).join('');
   await bload();await loadAll();render();
-  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+  if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!window._rl&&!draft){window._rl=1;location.reload()}});navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
 })();
 </script>
 </body>
