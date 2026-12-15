@@ -11,7 +11,6 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <script src="vendor/jspdf.umd.min.js"></script>
-<script src="vendor/msal-browser.min.js"></script>
 <style>
 :root{--bg:#f4f5f7;--card:#fff;--tx:#1c2430;--mu:#667085;--ac:#1f5fbf;--ok:#1a7f4b;--bad:#b42318;--wa:#b54708;--bd:#e3e6eb}
 @media(prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1b222b;--tx:#e8ecf2;--mu:#98a2b3;--ac:#6ea3f5;--ok:#4cc38a;--bad:#f97066;--wa:#fdb022;--bd:#2c3642}}
@@ -145,7 +144,7 @@ function render(){
   const nav=[['ov','Übersicht'],['rg','Rechnungen'],['zl','Zähler'],['ab','Abrechnung'],['st','Einstellungen']];
   $('#nav').innerHTML=nav.map(([k,t])=>`<button data-act="tab" data-k="${k}" class="${tab===k?'on':''}">${t}</button>`).join('');
   const el=$('#app');
-  if(!cfg){el.innerHTML=`<div class="card"><h2>Noch keine Daten</h2><p class="mu">Importieren Sie die Startdaten (Datei startdaten.json) oder stellen Sie eine OneDrive-Sicherung wieder her.</p><div class="row w"><button class="b" data-act="imp">Datei importieren</button><button class="b s" data-act="rs">Aus OneDrive</button></div></div><div class="card mu">OneDrive: Microsoft-Client-ID unter Einstellungen eintragen (nach dem Import der Datei).</div>`;return}
+  if(!cfg){el.innerHTML=`<div class="card"><h2>Noch keine Daten</h2><p class="mu">Importieren Sie die Startdaten (Datei startdaten.json) oder eine Sicherungsdatei.</p><div class="row w"><button class="b" data-act="imp">Datei importieren</button></div></div>`;return}
   el.innerHTML=({ov:vOv,rg:vRg,zl:vZl,ab:vAb,st:vSt})[tab]()+(busy?`<div class="msg">${esc(busy)}</div>`:'');
 }
 function vOv(){
@@ -175,8 +174,8 @@ function vRg(){
   if(draft)h+=formDraft();
   h+=`<table>${items.map(i=>`<tr><td>${esc(i.date||'')}<br><span class="tag">${esc(ARTS[i.art]?.[0]||i.art)}</span></td><td>${esc(i.label||'')}<div class="mu">${esc(i.beleg||'')}${i.hint?' · '+esc(i.hint):''}</div></td><td class="n">${eur(i.amount)}<br><a href="#" data-act="edit" data-id="${i.id}">ändern</a></td></tr>`).join('')||'<tr><td>Noch keine Rechnungen</td></tr>'}</table></div>`;
   h+=`<div class="card"><h2>Wasser: Hauptzähler</h2><div class="grid"><div><label>Verbrauch ${year} lt. Versorger (m³)</label><input id="m3" type="number" step="0.01" value="${esc((cfg.mainM3||{})[year]||'')}"></div><div style="align-self:end"><button class="b s" data-act="savem3">Speichern</button></div></div><p class="mu">Ab Einbau der Zähler: Wasser/Abwasser (Verbrauch) und Niederschlag/Grundpreis getrennt erfassen.</p></div>`;
-  h+=`<div class="card"><h2>OneDrive-Rechnungen</h2><div class="row w"><button class="b s" data-act="odlist">Ordner ${year} lesen</button><span class="mu">${esc(odPath())}</span></div>${od.err?`<div class="msg">${esc(od.err)}</div>`:''}`;
-  if(od.files)h+=`<table>${od.files.map((f,i)=>{const done=items.some(x=>x.beleg===f.name);return `<tr><td>${esc(f.name)}<div class="mu">${done?'<span class="ok">erfasst</span>':'noch nicht erfasst'}${f.url&&f.url.startsWith('https://')?` · <a href="${esc(f.url)}" target="_blank" rel="noopener">öffnen</a>`:''}</div></td><td class="n"><button class="b s" data-act="ext" data-i="${i}">Erfassen</button></td></tr>`}).join('')}</table>`;
+  h+=`<div class="card"><h2>Belege vom Gerät</h2><div class="row w"><button class="b s" data-act="pick">Belegdateien wählen</button><span class="mu">Nur die Dateinamen werden gemerkt, die Dateien bleiben auf dem Gerät.</span></div>`;
+  if(od.files)h+=`<table>${od.files.map((f,i)=>{const done=items.some(x=>x.beleg===f.name);return `<tr><td>${esc(f.name)}<div class="mu">${done?'<span class="ok">erfasst</span>':'noch nicht erfasst'}</div></td><td class="n"><button class="b s" data-act="ext" data-i="${i}">Erfassen</button></td></tr>`}).join('')}</table>`;
   return h+'</div>';
 }
 function formDraft(){
@@ -233,10 +232,9 @@ function vSt(){
   <div><label>Nutzung von</label><input type="date" data-u="${esc(u.id)}" data-f="von" value="${esc(u.von||'')}"></div>
   <div><label>Nutzung bis</label><input type="date" data-u="${esc(u.id)}" data-f="bis" value="${esc(u.bis||'')}"></div></div></div>`;
   h+=`</div><div class="card"><button class="b" data-act="savecfg">Alle Einstellungen speichern</button></div>`;
-  h+=`<div class="card"><h2>Daten & OneDrive</h2><p class="mu">Die Daten liegen nur auf diesem Gerät. Sichern Sie regelmäßig (Datei oder OneDrive, Ordner „Nebenkostentool-Daten").</p>
-  <div class="grid"><div><label>Microsoft-Client-ID</label><input id="cid" value="${esc(localStorage.getItem('wegClientId')||'')}"></div><div><label>Adresse (für PDFs)</label><input id="adr" value="${esc(cfg.address||'')}"></div><div><label>Rechnungsordner in OneDrive</label><input id="odp" value="${esc(cfg.odPath||'')}" placeholder="z. B. Ordner/Unterordner"></div></div>
-  <div class="row w" style="margin-top:8px"><button class="b s" data-act="savecid">ID & Pfad speichern</button><button class="b" data-act="bk">Sicherung → OneDrive</button><button class="b s" data-act="rs">Wiederherstellen</button></div>
-  <div class="row w" style="margin-top:8px"><button class="b s" data-act="exp">Export (Datei)</button><button class="b s" data-act="imp">Import (Datei)</button></div></div>`;
+  h+=`<div class="card"><h2>Daten & Sicherung</h2><p class="mu">Die Daten liegen nur auf diesem Gerät. Sichern Sie regelmäßig per Export (Datei) und legen Sie die Datei z. B. in Ihrer Cloud ab.</p>
+  <div class="grid"><div><label>Adresse (für PDFs)</label><input id="adr" value="${esc(cfg.address||'')}"></div></div>
+  <div class="row w" style="margin-top:8px"><button class="b s" data-act="savecid">Adresse speichern</button><button class="b" data-act="exp">Export (Datei)</button><button class="b s" data-act="imp">Import (Datei)</button></div></div>`;
   return h;
 }
 
@@ -277,50 +275,12 @@ function pdfUnit(id){
   save((mieter?'Mieterabrechnung_':'Aufstellung_')+'Whg'+u.id+'_'+year+'.pdf',mkPdf(mieter?'Betriebskostenabrechnung '+year:'Kostenaufstellung '+year,sub,['Kostenart','Gesamt','Schlüssel','Anteil'],rows,foot,note));
 }
 
-/* ---------- OneDrive (Microsoft Graph) ---------- */
-let pca=null;
-const odPath=()=>(cfg&&cfg.odPath||'')+'/'+year;
-const encP=p=>p.split('/').map(encodeURIComponent).join('/');
-async function msInit(){
-  const id=localStorage.getItem('wegClientId');if(!id)throw {code:'noclient'};
-  if(!pca){pca=new msal.PublicClientApplication({auth:{clientId:id,authority:'https://login.microsoftonline.com/consumers',redirectUri:location.origin+location.pathname},cache:{cacheLocation:'localStorage'}});await pca.initialize();await pca.handleRedirectPromise().catch(()=>{})}
-  return pca;
-}
-async function token(){
-  const p=await msInit(),sc=['Files.ReadWrite'],acc=p.getAllAccounts()[0];
-  try{if(!acc)throw 0;return (await p.acquireTokenSilent({scopes:sc,account:acc})).accessToken}
-  catch(e){try{return (await p.acquireTokenPopup({scopes:sc})).accessToken}catch(e2){await p.acquireTokenRedirect({scopes:sc});throw {code:'redirect'}}}
-}
-async function graph(path,opt={}){
-  const t=await token(),r=await fetch('https://graph.microsoft.com/v1.0'+path,{...opt,headers:{Authorization:'Bearer '+t,...(opt.headers||{})}});
-  if(!r.ok)throw {code:'http'+r.status};return r;
-}
-function odErr(e){const c=e&&e.code;return c==='noclient'?'Bitte zuerst die Microsoft-Client-ID unter Einstellungen eintragen.':c==='http404'?'Ordner/Datei in OneDrive nicht gefunden.':c==='redirect'?'Weiterleitung zur Microsoft-Anmeldung …':'OneDrive-Fehler: '+(c||(e&&e.errorCode)||'unbekannt')}
-async function odList(){
-  if(!cfg.odPath){od={files:null,err:'Bitte zuerst den Rechnungsordner unter Einstellungen eintragen.'};render();return}
-  od={files:null,err:''};busy='Lese OneDrive …';render();
-  try{const r=await graph('/me/drive/root:/'+encP(odPath())+':/children?$select=name,size,file,webUrl&$top=200');
-    od.files=(await r.json()).value.filter(x=>x.file).map(x=>({name:x.name,url:x.webUrl}))}
-  catch(e){od.err=odErr(e)}
-  busy='';render();
-}
+/* ---------- Belege vom Gerät ---------- */
+function pickBelege(){let i=document.getElementById('belf');if(!i){i=document.createElement('input');i.type='file';i.id='belf';i.multiple=true;i.style.display='none';document.body.appendChild(i);i.addEventListener('change',()=>{od={files:[...i.files].map(f=>({name:f.name})),err:''};i.value='';render()})}i.click()}
 function odExtract(i){
   const f=od.files[i],n=f.name.toLowerCase();
   const art=(cfg.arts.find(a=>(a.kw||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean).some(x=>n.includes(x)))||{}).k||'sonst';
   draft={id:null,art,amount:'',date:new Date().toISOString().slice(0,10),label:f.name.replace(/\.[^.]+$/,''),beleg:f.name};tab='rg';render();
-}
-async function backupOD(){
-  busy='Sichere …';render();
-  try{await graph('/me/drive/root:/Nebenkostentool-Daten/backup.json:/content',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(store)});busy='Sicherung in OneDrive gespeichert.'}
-  catch(e){busy=odErr(e)}
-  render();
-}
-async function restoreOD(){
-  busy='Lade Sicherung …';render();
-  try{const r=await graph('/me/drive/root:/Nebenkostentool-Daten/backup.json:/content'),j=await r.json();
-    for(const k of Object.keys(store))delete store[k];Object.assign(store,j);persist();await loadAll();busy='Wiederhergestellt.'}
-  catch(e){busy=odErr(e)}
-  render();
 }
 function collectSt(){
   for(const i of document.querySelectorAll('[data-o]')){cfg.owners[i.dataset.o][i.dataset.f]=i.dataset.f==='vz'?+i.value||0:i.value}
@@ -344,13 +304,11 @@ document.addEventListener('click',async ev=>{
     draft=null;busy='';await saveCosts(year);render()}
   else if(k==='ddel'){costs[year]=costs[year].filter(x=>x.id!==draft.id);draft=null;await saveCosts(year);render()}
   else if(k==='savem3'){cfg.mainM3=cfg.mainM3||{};cfg.mainM3[year]=+$('#m3').value||0;await saveCfg();busy='Gespeichert.';render()}
-  else if(k==='odlist')odList();
+  else if(k==='pick')pickBelege();
   else if(k==='ext')odExtract(+a.dataset.i);
-  else if(k==='bk')backupOD();
-  else if(k==='rs')restoreOD();
   else if(k==='exp'){save('nebenkosten-daten.json',new Blob([JSON.stringify(store)],{type:'application/json'}))}
   else if(k==='imp'){impInput().click()}
-  else if(k==='savecid'){localStorage.setItem('wegClientId',$('#cid').value.trim());cfg.odPath=$('#odp').value.trim();cfg.address=$('#adr').value.trim();await saveCfg();pca=null;busy='Gespeichert.';render()}
+  else if(k==='savecid'){cfg.address=$('#adr').value.trim();await saveCfg();busy='Gespeichert.';render()}
   else if(k==='addread'){const v=parseFloat($('#r_v').value);if(isNaN(v)){busy='Zählerstand fehlt.';render();return}
     const d=$('#r_d').value,y=+d.slice(0,4);if(!reads[y])await loadYear(y);reads[y].push({id:uid(),m:$('#r_m').value,d,v,src:$('#r_s').value});await saveReads(y);if(y!==year)await loadYear(year);busy='Ablesung gespeichert.';render()}
   else if(k==='delread'){reads[year]=reads[year].filter(r=>r.id!==a.dataset.id);await saveReads(year);render()}
