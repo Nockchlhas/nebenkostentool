@@ -1,4 +1,4 @@
-const C='weg-v1.9.1',F=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png','vendor/jspdf.umd.min.js','vendor/pdf.min.js','vendor/pdf.worker.min.js'];
+const C='weg-v1.10.0',F=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png','vendor/jspdf.umd.min.js','vendor/pdf.min.js','vendor/pdf.worker.min.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{
