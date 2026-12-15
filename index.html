@@ -154,28 +154,31 @@ function render(){
 const BUF=()=>{const b=cfg.forecast&&cfg.forecast.buf;return (b===undefined||b===''||isNaN(+b)?2:+b)/100};
 function vOv(){
   const C=calc(year),F=forecast(year+1),items=costs[year]||[];let h='';
-  const miss=items.filter(i=>!i.beleg&&(ARTS[i.art]||[])[1]!==undefined);
-  for(const o of ['J','B']){
-    const O=ownerCalc(o,year,C),fS=F.total*O.share,need=fS*(1+BUF())/12,d=r2(need-O.vzm);
-    let chip,cl;
-    if(Math.abs(d)<=O.vzm*0.03){chip='Vorauszahlung passt';cl='ok'}
-    else if(d>0){chip='Erhöhen um '+eur(d)+' pro Monat';cl='bad'}
-    else{chip='Reicht – könnte um '+eur(-d)+' sinken';cl='ok'}
-    h+=`<div class="card"><div class="mu">${esc(cfg.owners[o].name)} · Abrechnung ${year}</div>
-    <div class="hero ${O.diff>0?'bad':'ok'}">${O.diff>0?'Nachzahlung':'Guthaben'} ${eur(Math.abs(O.diff))}</div>
-    <div style="margin-top:10px" class="mu">Empfohlene Vorauszahlung ${year+1}</div>
-    <div class="big">${eur(need)} <span class="mu" style="font-size:14px;font-weight:400">/ Monat (aktuell ${eur(O.vzm)})</span></div>
-    <span class="chip ${cl}">${chip}</span>
-    <details style="margin-top:10px"><summary class="mu">Rechenweg</summary>
-    <div class="row"><span>Kostenanteil ${year}</span><b>${eur(O.sum)}</b></div>
-    <div class="row"><span>Vorauszahlungen ${year} (12 × ${eur(O.vzm)})</span><b>${eur(O.vz)}</b></div>
-    <div class="row"><span>Erwartete Kosten ${year+1}</span><b>${eur(fS)}</b></div>
-    <div class="row"><span>+ ${f2(BUF()*100)} % Puffer, geteilt durch 12</span><b>${eur(need)}</b></div></details></div>`;
-  }
+  const miss=items.filter(i=>!i.beleg);
+  const Os={J:ownerCalc('J',year,C),B:ownerCalc('B',year,C)};
+  const cost=r2(Object.values(C.T).reduce((x,y)=>x+y,0)),inc=r2(Os.J.vz+Os.B.vz),bal=r2(inc-cost);
+  const vzm=r2(Os.J.vzm+Os.B.vzm),need=F.total*(1+BUF())/12,d=r2(need-vzm);
+  let chip,cl;
+  if(Math.abs(d)<=vzm*0.03){chip='Vorauszahlungen passen';cl='ok'}
+  else if(d>0){chip='Gesamt um '+eur(d)+' pro Monat erhöhen';cl='bad'}
+  else{chip='Reicht – könnte um '+eur(-d)+' sinken';cl='ok'}
+  h+=`<div class="card"><div class="mu">Gemeinsames Konto · ${year}</div>
+  <div class="hero ${bal<0?'bad':'ok'}">${bal<0?'Fehlbetrag':'Überschuss'} ${eur(Math.abs(bal))}</div>
+  <div class="row mu" style="margin-top:8px"><span>Einzahlungen (${eur(vzm)} × 12)</span><b>${eur(inc)}</b></div>
+  <div class="row mu"><span>Ausgaben (Nebenkosten)</span><b>${eur(cost)}</b></div></div>`;
+  h+=`<div class="card"><div class="mu">Vorauszahlungen ${year+1}</div>
+  <div class="big">${eur(need)} <span class="mu" style="font-size:14px;font-weight:400">/ Monat gesamt (aktuell ${eur(vzm)})</span></div>
+  <span class="chip ${cl}">${chip}</span><h3>Aufteilung nach Wohnfläche</h3>`;
+  for(const o of ['J','B']){const O=Os[o],n=need*O.share,dd=r2(n-O.vzm);
+    h+=`<div class="row"><span>${esc(cfg.owners[o].name)} (${f2(O.share*100)} %)</span><span><b>${eur(n)}</b> <span class="mu">statt ${eur(O.vzm)}</span></span></div>`}
+  h+=`<details style="margin-top:10px"><summary class="mu">Rechenweg</summary>
+  <div class="row"><span>Erwartete Kosten ${year+1} (Basis ${F.base}, +${cfg.forecast?.g??3} %)</span><b>${eur(F.total)}</b></div>
+  <div class="row"><span>+ ${f2(BUF()*100)} % Puffer, geteilt durch 12</span><b>${eur(need)}</b></div>
+  <h3>Anteil am Überschuss ${year}</h3>${['J','B'].map(o=>`<div class="row"><span>${esc(cfg.owners[o].name)}</span><b>${Os[o].diff>0?'−':''}${eur(Math.abs(Os[o].diff))}</b></div>`).join('')}</details></div>`;
   const todo=[];
   if(miss.length)todo.push(`${miss.length} Rechnung${miss.length>1?'en':''} ohne Beleg <a href="#" data-act="tab" data-k="rg">anzeigen</a>`);
   if(C.mode!=='verbrauch')todo.push('Wasser wird nach Fläche verteilt (noch keine Zählerwerte)');
-  h+=`<div class="card"><h3 style="margin-top:0">Offen</h3>${todo.length?todo.map(t=>`<div class="row" style="margin:4px 0"><span>• ${t}</span></div>`).join(''):'<span class="ok">Alles vollständig ✓</span>'}<div class="mu" style="margin-top:6px">Gesamtkosten ${year}: ${eur(Object.values(C.T).reduce((a,b)=>a+b,0))} · ${f2(C.A)} m²</div></div>`;
+  h+=`<div class="card"><h3 style="margin-top:0">Offen</h3>${todo.length?todo.map(t=>`<div class="row" style="margin:4px 0"><span>• ${t}</span></div>`).join(''):'<span class="ok">Alles vollständig ✓</span>'}<div class="mu" style="margin-top:6px">${f2(C.A)} m² Gesamtfläche</div></div>`;
   h+=`<details class="card"><summary>Prognose je Kostenart ${year+1}</summary><table>${Object.entries(F.P).filter(([k,v])=>v).map(([k,v])=>`<tr><td>${esc(ARTS[k][0])}</td><td class="n">${eur(v)}</td></tr>`).join('')}</table><p class="mu">Basis: Vorjahreswerte mit Preissteigerung; Änderungen unter ⚙ Einstellungen → Prognose.</p></details>`;
   return h;
 }
@@ -220,7 +223,7 @@ function vAb(){
   for(const o of ['J','B']){
     const O=ownerCalc(o,year,C);
     h+=`<div class="card"><div class="row"><h2>${esc(cfg.owners[o].name)}</h2><button class="b" data-act="pdfo" data-o="${o}">PDF Eigentümer</button></div>
-    <div class="row mu"><span>Anteil ${eur(O.sum)} · Vorauszahlung ${eur(O.vz)}</span><b class="${O.diff>0?'bad':'ok'}">${O.diff>0?'Nachzahlung':'Guthaben'} ${eur(Math.abs(O.diff))}</b></div>
+    <div class="row mu"><span>Anteil ${eur(O.sum)} · Vorauszahlung ${eur(O.vz)}</span><b class="${O.diff>0?'bad':'ok'}">${O.diff>0?'Fehlbetrag':'Überschuss'} ${eur(Math.abs(O.diff))}</b></div>
     <table>${O.us.map(u=>{const b=unitBill(u,year,C);return `<tr><td>Whg ${esc(u.id)}<div class="mu">${esc(u.name||'')} · ${f2(u.area)} m² · ${KIND[u.kind]||''}</div></td><td class="n">${eur(b.sum)}</td><td class="n"><button class="b s" data-act="pdfu" data-u="${esc(u.id)}">PDF</button></td></tr>`}).join('')}</table></div>`;
   }
   return h+`<div class="card mu">Hinweis: Mieterabrechnungen gelten für Wohnungen der Art „Mieter (Abrechnung)". Alle anderen erhalten eine interne Kostenaufstellung.</div>`;
@@ -300,7 +303,7 @@ function pdfMatrix(p,keys,share,shareLabel){
 function pdfOwner(o){
   const C=calc(year),O=ownerCalc(o,year,C),p=PB(true),keys=Object.keys(ARTS),W=p.W,R=p.R;
   p.band('Nebenkostenabrechnung '+year+' – Eigentümer '+cfg.owners[o].name,[(cfg.address||'')+' · Abrechnungszeitraum 01.01.'+year+' – 31.12.'+year,'Wohnungen '+O.us.map(u=>u.id).join(', ')+' · '+f2(O.us.reduce((s,u)=>s+(+u.area),0))+' m² von '+f2(C.A)+' m² ('+f2(O.share*100)+' %)']);
-  p.kpis([['Gesamtkosten WEG',pe(C.T&&Object.values(C.T).reduce((a,b)=>a+b,0))],['Ihr Kostenanteil',pe(O.sum)],['Vorauszahlungen ('+pe(O.vzm)+' × 12)',pe(O.vz)],[O.diff>0?'Nachzahlung':'Guthaben',pe(Math.abs(O.diff)),O.diff>0?[170,40,40]:[30,120,60]]]);
+  p.kpis([['Gesamtkosten WEG',pe(C.T&&Object.values(C.T).reduce((a,b)=>a+b,0))],['Ihr Kostenanteil',pe(O.sum)],['Einzahlungen auf das Gemeinschaftskonto ('+pe(O.vzm)+' × 12)',pe(O.vz)],[O.diff>0?'Fehlbetrag (gem. Konto)':'Überschuss (gem. Konto)',pe(Math.abs(O.diff)),O.diff>0?[170,40,40]:[30,120,60]]]);
   p.sec('Kosten nach Monat und Position (Zahlungen im Jahr '+year+')');
   pdfMatrix(p,keys,O.share,'Ihr Anteil ('+f2(O.share*100)+' %)');
   p.gap(3);p.para('Kosten werden nach Zahlung im Abrechnungsjahr erfasst (Abflussprinzip). Verteilung nach Wohnfläche.'+(C.mode==='verbrauch'?' Wasser nach Zählern ('+f2(C.price)+' EUR/m³), Gemeinschaftszähler und Differenz nach Fläche.':' Wasser nach Fläche (Zähler noch nicht aktiv).'));
