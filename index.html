@@ -35,8 +35,9 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .bar{height:10px;background:var(--bd);border-radius:6px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--ac)}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.grid label{font-size:12px;color:var(--mu);display:block}
 .tag{font-size:11px;padding:2px 7px;border-radius:99px;border:1px solid var(--bd);color:var(--mu)}
-details.card>summary{font-weight:600;font-size:16px;cursor:pointer;list-style:none;display:flex;justify-content:space-between}details.card>summary::after{content:"▾";color:var(--mu)}details.card[open]>summary{margin-bottom:10px}details .card{border:0;padding:0;margin:8px 0;background:none}
+details.card>summary{font-weight:600;font-size:16px;cursor:pointer;list-style:none;display:flex;justify-content:space-between}details.card>summary{gap:8px}details.card>summary>span:nth-child(2){white-space:nowrap;margin-left:auto}details.card>summary::after{content:"▾";color:var(--mu)}details.card[open]>summary{margin-bottom:10px}details .card{border:0;padding:0;margin:8px 0;background:none}
 .ib{border:0;background:none;font-size:22px;color:var(--mu);padding:4px 8px}.hero{font-size:30px;font-weight:700;line-height:1.1}.chip{display:inline-block;font-size:13px;padding:4px 10px;border-radius:99px;margin-top:6px}.chip.ok{background:rgba(26,127,75,.12)}.chip.wa{background:rgba(181,71,8,.12)}.chip.bad{background:rgba(180,35,24,.12)}
+.inv{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--bd);cursor:pointer}.inv .d{width:46px;flex:none;color:var(--mu);font-size:13px;padding-top:1px}.inv .t{flex:1;min-width:0}.inv .a{white-space:nowrap;font-weight:600}.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .msg{padding:10px 12px;border-radius:10px;background:var(--bd);margin:8px 0;font-size:14px}
 </style>
 </head>
@@ -149,7 +150,7 @@ function render(){
   const el=$('#app');
   if(!cfg){el.innerHTML=`<div class="card"><h2>Noch keine Daten</h2><p class="mu">Importieren Sie die Startdaten (Datei startdaten.json) oder eine Sicherungsdatei.</p><div class="row w"><button class="b" data-act="imp">Datei importieren</button></div></div>`;return}
   el.innerHTML=({ov:vOv,rg:vRg,ab:vAb,st:vSt})[tab]()+(busy?`<div class="msg">${esc(busy)}</div>`:'');
-  el.querySelectorAll('details[data-sec]').forEach(d=>{if(openSec[d.dataset.sec])d.open=true})
+  el.querySelectorAll('details[data-sec]').forEach(d=>{d.open=d.dataset.def?openSec[d.dataset.sec]!==false:!!openSec[d.dataset.sec]})
 }
 const BUF=()=>{const b=cfg.forecast&&cfg.forecast.buf;return (b===undefined||b===''||isNaN(+b)?2:+b)/100};
 function vOv(){
@@ -182,11 +183,21 @@ function vOv(){
   h+=`<details class="card"><summary>Prognose je Kostenart ${year+1}</summary><table>${Object.entries(F.P).filter(([k,v])=>v).map(([k,v])=>`<tr><td>${esc(ARTS[k][0])}</td><td class="n">${eur(v)}</td></tr>`).join('')}</table><p class="mu">Basis: Vorjahreswerte mit Preissteigerung; Änderungen unter ⚙ Einstellungen → Prognose.</p></details>`;
   return h;
 }
+let rgF='all';
 function vRg(){
-  const items=(costs[year]||[]).slice().sort((a,b)=>(a.date||'')<(b.date||'')?-1:1);
-  let h=`<div class="card"><div class="row"><h2>Rechnungen ${year}</h2><button class="b" data-act="new">+ Neu</button></div>`;
+  const all=(costs[year]||[]).slice().sort((a,b)=>(a.date||'')<(b.date||'')?-1:1);
+  const miss=all.filter(i=>!i.beleg),tot=r2(all.reduce((x,i)=>x+(+i.amount||0),0));
+  const items=rgF==='miss'?miss:all;
+  let h=`<div class="card"><div class="row"><div><div class="mu">Rechnungen ${year}</div><div class="big">${eur(tot)}</div><div class="mu">${all.length} Posten · ${all.length-miss.length} mit Beleg${miss.length?` · <span class="wa">${miss.length} ohne</span>`:''}</div></div><button class="b" data-act="new">+ Neu</button></div>
+  <div class="row w" style="margin-top:10px;justify-content:flex-start"><button class="b ${rgF==='all'?'':'s'}" data-act="rgf" data-f="all">Alle</button><button class="b ${rgF==='miss'?'':'s'}" data-act="rgf" data-f="miss">Ohne Beleg (${miss.length})</button></div></div>`;
   if(draft)h+=formDraft();
-  h+=`<table>${items.map(i=>`<tr><td>${esc(i.date||'')}<br><span class="tag">${esc(ARTS[i.art]?.[0]||i.art)}</span></td><td>${esc(i.label||'')}<div class="mu">${i.beleg?esc(i.beleg):'<span class="wa">Beleg fehlt</span>'}${i.hint?' · '+esc(i.hint):''}</div></td><td class="n">${eur(i.amount)}<br><a href="#" data-act="edit" data-id="${i.id}">ändern</a></td></tr>`).join('')||'<tr><td>Noch keine Rechnungen</td></tr>'}</table></div>`;
+  const keys=Object.keys(ARTS).concat([...new Set(items.map(i=>i.art))].filter(k=>!ARTS[k]));
+  for(const k of keys){
+    const it=items.filter(i=>i.art===k);if(!it.length)continue;
+    const sum=r2(it.reduce((x,i)=>x+(+i.amount||0),0)),m=it.filter(i=>!i.beleg).length;
+    h+=`<details class="card" data-sec="rg_${esc(k)}" data-def="1"><summary><span>${esc(ARTS[k]?.[0]||k)}${m?` <span class="wa" style="font-size:12px;font-weight:400">· ${m} ohne Beleg</span>`:''}</span><span>${eur(sum)}</span></summary>${it.map(i=>`<div class="inv" data-act="edit" data-id="${i.id}"><div class="d">${esc((i.date||'').slice(8,10)+'.'+(i.date||'').slice(5,7)+'.')}</div><div class="t"><div>${esc(i.label||'')}</div><div class="mu ell">${i.beleg?'📎 '+esc(i.beleg):'<span class="wa">⚠ Beleg fehlt</span>'}</div></div><div class="a">${eur(i.amount)}</div></div>`).join('')}</details>`;
+  }
+  if(!items.length)h+='<div class="card mu">Keine Rechnungen'+(rgF==='miss'?' ohne Beleg ✓':'')+'.</div>';
   h+=`<details class="card" data-sec="bel"><summary>Belege vom Gerät zuordnen</summary><div class="row w"><button class="b s" data-act="pick">Belegdateien wählen</button><span class="mu">Nur die Dateinamen werden gemerkt, die Dateien bleiben auf dem Gerät.</span></div>`;
   if(od.files)h+=`<table>${od.files.map((f,i)=>{const done=items.some(x=>x.beleg===f.name);return `<tr><td>${esc(f.name)}<div class="mu">${done?'<span class="ok">erfasst</span>':'noch nicht erfasst'}</div></td><td class="n"><button class="b s" data-act="ext" data-i="${i}">Erfassen</button></td></tr>`}).join('')}</table>`;
   return h+'</details>';
@@ -379,7 +390,7 @@ document.addEventListener('click',async ev=>{
   const a=ev.target.closest('[data-act]');if(!a)return;ev.preventDefault();const k=a.dataset.act;
   if(k==='tab'){tab=a.dataset.k;render();window.scrollTo(0,0)}
   else if(k==='new'){draft={id:null,art:Object.keys(ARTS).find(k=>!(k in WATER))||'wasser',amount:'',date:new Date().toISOString().slice(0,10),label:'',beleg:''};render()}
-  else if(k==='edit'){const i=costs[year].find(x=>x.id===a.dataset.id);draft={...i};render()}
+  else if(k==='edit'){const i=costs[year].find(x=>x.id===a.dataset.id);draft={...i};render();window.scrollTo(0,0)}
   else if(k==='dcancel'){draft=null;render()}
   else if(k==='dsave'){
     const d=draft;d.art=$('#d_art').value;d.amount=r2($('#d_amount').value);d.date=$('#d_date').value;d.label=$('#d_label').value;
@@ -389,6 +400,7 @@ document.addEventListener('click',async ev=>{
   else if(k==='ddel'){costs[year]=costs[year].filter(x=>x.id!==draft.id);draft=null;await saveCosts(year);render()}
   else if(k==='savem3'){cfg.mainM3=cfg.mainM3||{};cfg.mainM3[year]=+$('#m3').value||0;await saveCfg();busy='Gespeichert.';render()}
   else if(k==='pick')pickBelege();
+  else if(k==='rgf'){rgF=a.dataset.f;render()}
   else if(k==='ext')odExtract(+a.dataset.i);
   else if(k==='exp'){save('nebenkosten-daten.json',new Blob([JSON.stringify(store)],{type:'application/json'}))}
   else if(k==='imp'){impInput().click()}
