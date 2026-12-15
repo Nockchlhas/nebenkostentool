@@ -11,6 +11,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <script src="vendor/jspdf.umd.min.js"></script>
+<script src="vendor/pdf.min.js"></script>
 <style>
 :root{--bg:#f4f5f7;--card:#fff;--tx:#1c2430;--mu:#667085;--ac:#1f5fbf;--ok:#1a7f4b;--bad:#b42318;--wa:#b54708;--bd:#e3e6eb}
 @media(prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1b222b;--tx:#e8ecf2;--mu:#98a2b3;--ac:#6ea3f5;--ok:#4cc38a;--bad:#f97066;--wa:#fdb022;--bd:#2c3642}}
@@ -39,6 +40,7 @@ details.card>summary{font-weight:600;font-size:16px;cursor:pointer;list-style:no
 .ib{border:0;background:none;font-size:22px;color:var(--mu);padding:4px 8px}.hero{font-size:30px;font-weight:700;line-height:1.1}.chip{display:inline-block;font-size:13px;padding:4px 10px;border-radius:99px;margin-top:6px}.chip.ok{background:rgba(26,127,75,.12)}.chip.wa{background:rgba(181,71,8,.12)}.chip.bad{background:rgba(180,35,24,.12)}
 .inv{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--bd);cursor:pointer}.inv .d{width:46px;flex:none;color:var(--mu);font-size:13px;padding-top:1px}.inv .t{flex:1;min-width:0}.inv .a{white-space:nowrap;font-weight:600}.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sm{font-size:12px;font-weight:400;margin-top:1px}details.sub{border-top:1px solid var(--bd);padding:8px 0}details.sub>summary{cursor:pointer;list-style:none;font-size:14px;display:flex;justify-content:space-between;align-items:center}details.sub>summary::after{content:"▾";color:var(--mu)}details.sub[open]>summary{margin-bottom:8px}.savebar{position:sticky;bottom:64px;padding:8px 0;background:linear-gradient(transparent,var(--bg) 30%)}
+#viewer{position:fixed;inset:0;z-index:50;background:#2b2f36;display:none;flex-direction:column}#viewer.on{display:flex}#viewer .vh{display:flex;gap:6px;align-items:center;padding:calc(8px + env(safe-area-inset-top)) 10px 8px;background:var(--card);color:var(--tx)}#viewer .vh b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}#viewer .vb{flex:1;overflow:auto;padding:8px;text-align:center;-webkit-overflow-scrolling:touch}#viewer canvas,#viewer img{display:block;margin:0 auto 8px;background:#fff;max-width:none}
 .msg{padding:10px 12px;border-radius:10px;background:var(--bd);margin:8px 0;font-size:14px}
 </style>
 </head>
@@ -46,6 +48,7 @@ details.card>summary{font-weight:600;font-size:16px;cursor:pointer;list-style:no
 <header><h1>Nebenkosten WEG</h1><div class="row"><select id="year"></select><button class="ib" data-act="tab" data-k="st" aria-label="Einstellungen">⚙</button></div></header>
 <main id="app"><div class="card">Lade …</div></main>
 <nav id="nav"></nav>
+<div id="viewer"><div class="vh"><b id="vt"></b><button class="b s" data-act="vz" data-d="-1">−</button><button class="b s" data-act="vz" data-d="1">+</button><button class="b" data-act="vclose">Schließen</button></div><div class="vb" id="vb"></div></div>
 <script>
 let ARTS={},OLD_ARTS=[];
 const WATER={wasser:'Wasser/Abwasser (nach Fläche)',wasser_var:'Wasser/Abwasser (Verbrauch)',wasser_fix:'Wasser: feste Anteile (nach Fläche)'};
@@ -196,7 +199,7 @@ function vRg(){
   for(const k of keys){
     const it=items.filter(i=>i.art===k);if(!it.length)continue;
     const sum=r2(it.reduce((x,i)=>x+(+i.amount||0),0)),m=it.filter(i=>!i.beleg&&!i.nb).length;
-    h+=`<details class="card" data-sec="rg_${esc(k)}" data-def="1"><summary><span>${esc(ARTS[k]?.[0]||k)}${m?` <span class="wa" style="font-size:12px;font-weight:400">· ${m} ohne Beleg</span>`:''}</span><span>${eur(sum)}</span></summary>${it.map(i=>`<div class="inv" data-act="edit" data-id="${i.id}"><div class="d">${esc((i.date||'').slice(8,10)+'.'+(i.date||'').slice(5,7)+'.')}</div><div class="t"><div>${esc(i.label||'')}</div><div class="mu ell">${i.beleg?'📎 '+esc(i.beleg):i.nb?'○ Kein Beleg'+(i.why?': '+esc(i.why):''):'<span class="wa">⚠ Beleg fehlt</span>'}</div></div><div class="a">${eur(i.amount)}</div></div>`).join('')}</details>`;
+    h+=`<details class="card" data-sec="rg_${esc(k)}" data-def="1"><summary><span>${esc(ARTS[k]?.[0]||k)}${m?` <span class="wa" style="font-size:12px;font-weight:400">· ${m} ohne Beleg</span>`:''}</span><span>${eur(sum)}</span></summary>${it.map(i=>`<div class="inv" data-act="edit" data-id="${i.id}"><div class="d">${esc((i.date||'').slice(8,10)+'.'+(i.date||'').slice(5,7)+'.')}</div><div class="t"><div>${esc(i.label||'')}</div><div class="mu ell">${i.beleg?'📎 '+esc(i.beleg):i.nb?'○ Kein Beleg'+(i.why?': '+esc(i.why):''):'<span class="wa">⚠ Beleg fehlt</span>'}</div></div><div class="a">${eur(i.amount)}${bset.has(bkey(i.id))?`<div><a href="#" data-act="view" data-id="${i.id}" style="font-size:12px;font-weight:400">👁 ansehen</a></div>`:''}</div></div>`).join('')}</details>`;
   }
   if(!items.length)h+='<div class="card mu">Keine Rechnungen'+(rgF==='miss'?' ohne Beleg ✓':'')+'.</div>';
   h+=`<details class="card" data-sec="bel"><summary>Belege vom Gerät zuordnen</summary><div class="row w"><button class="b s" data-act="pick">Belegdateien wählen</button><span class="mu">Nur die Dateinamen werden gemerkt, die Dateien bleiben auf dem Gerät.</span></div>`;
@@ -211,6 +214,7 @@ function formDraft(){
   <div><label>Datum</label><input id="d_date" type="date" value="${esc(d.date)}"></div>
   <div><label>Bezeichnung</label><input id="d_label" value="${esc(d.label)}"></div></div>
   <div style="margin-top:8px"><label class="mu sm">Beleg (Dateiname)</label><input id="d_beleg" value="${esc(d.beleg||'')}" placeholder="z. B. Rechnung.pdf"></div>
+  <div class="row w" style="margin-top:6px;justify-content:flex-start"><button class="b s" data-act="attach">📎 Datei anhängen</button>${(d._file||(d.id&&bset.has(bkey(d.id))))?'<button class="b s" data-act="vform">👁 Ansehen</button>':''}</div>
   <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="d_nb" style="width:auto" ${d.nb?'checked':''}> Kein Beleg vorhanden</label>
   <div style="margin-top:6px"><label class="mu sm">Grund (optional)</label><input id="d_why" value="${esc(d.why||'')}" placeholder="z. B. Dauerauftrag, nur Kontoauszug"></div>
   <div class="row w" style="margin-top:8px"><button class="b" data-act="dsave">Übernehmen</button><button class="b s" data-act="dcancel">Abbrechen</button>${d.id?'<button class="b d" data-act="ddel">Löschen</button>':''}</div></div>`;
@@ -272,7 +276,7 @@ function vSt(){
   <div style="margin-top:8px"><button class="b s" data-act="addart">+ Kostenart</button></div></details>`;
   h+=`<details class="card" data-sec="prog">${SUM('Prognose & Puffer','+'+(cfg.forecast?.g??3)+' % Preissteigerung · '+(cfg.forecast?.buf??2)+' % Puffer')}<div class="grid"><div><label>Preissteigerung %</label><input id="fg" type="number" step="0.1" value="${esc(cfg.forecast?.g??3)}"></div><div><label>Puffer / Ausfallwagnis %</label><input id="fb" type="number" step="0.1" value="${esc(cfg.forecast?.buf??2)}"></div></div>
   <details class="sub" data-sec="fov"><summary><span>Feste Jahreswerte je Kostenart<div class="mu sm">leer = Vorjahr + Steigerung</div></span></summary><div class="grid">${Object.entries(ARTS).filter(([k])=>k!=='wasser_var'&&k!=='wasser_fix').map(([k,v])=>`<div><label>${esc(v[0])} €/Jahr</label><input type="number" step="0.01" data-fov="${k}" value="${esc(cfg.forecast?.ov?.[k]??'')}"></div>`).join('')}</div></details></details>`;
-  h+=`<details class="card" data-sec="dat">${SUM('Daten & Sicherung','Export und Import als Datei')}<p class="mu">Die Daten liegen nur auf diesem Gerät. Sichern Sie regelmäßig per Export und legen Sie die Datei z. B. in Ihrer Cloud ab.</p><div class="row w"><button class="b" data-act="exp">Export (Datei)</button><button class="b s" data-act="imp">Import (Datei)</button></div></details>`;
+  h+=`<details class="card" data-sec="dat">${SUM('Daten & Sicherung','Export und Import als Datei')}<p class="mu">Die Daten liegen nur auf diesem Gerät. Sichern Sie regelmäßig per Export und legen Sie die Datei z. B. in Ihrer Cloud ab. Angehängte Belege (PDF/Foto) bleiben nur auf diesem Gerät und sind nicht im Export enthalten.</p><div class="row w"><button class="b" data-act="exp">Export (Datei)</button><button class="b s" data-act="imp">Import (Datei)</button></div></details>`;
   h+=`<div class="savebar"><button class="b" style="width:100%" data-act="savecfg">Einstellungen speichern</button></div>`;
   return h;
 }
@@ -385,11 +389,56 @@ function pdfUnit(id){
 const SOFT_=[232,240,243];
 
 /* ---------- Belege vom Gerät ---------- */
-function pickBelege(){let i=document.getElementById('belf');if(!i){i=document.createElement('input');i.type='file';i.id='belf';i.multiple=true;i.style.display='none';document.body.appendChild(i);i.addEventListener('change',()=>{od={files:[...i.files].map(f=>({name:f.name})),err:''};i.value='';render()})}i.click()}
+/* ---------- Beleg-Speicher (nur auf diesem Gerät) & PDF-Reader ---------- */
+const BDB=new Promise((res,rej)=>{const r=indexedDB.open('wegbelege',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const bop=async(m,fn)=>{const d=await BDB;return new Promise((res,rej)=>{const t=d.transaction('f',m),q=fn(t.objectStore('f'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)})};
+let bset=new Set();
+const bkey=id=>year+'/'+id;
+async function bload(){try{bset=new Set(await bop('readonly',s=>s.getAllKeys()))}catch(e){bset=new Set()}}
+const bput=async(k,b)=>{await bop('readwrite',s=>s.put(b,k));bset.add(k)};
+const bdel=async k=>{await bop('readwrite',s=>s.delete(k));bset.delete(k)};
+const bget=k=>bop('readonly',s=>s.get(k));
+if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='vendor/pdf.worker.min.js';
+let vz=1,vBlob=null;
+async function renderViewer(){
+  const vb=$('#vb');vb.innerHTML='<div style="color:#ccc;padding:20px">Lade …</div>';
+  try{
+    if(vBlob.type.startsWith('image/')){const u=URL.createObjectURL(vBlob);vb.innerHTML=`<img src="${u}" style="width:${vz*100}%">`;return}
+    const pdf=await pdfjsLib.getDocument({data:await vBlob.arrayBuffer()}).promise,w=(vb.clientWidth-16)*vz,dpr=Math.min(2,window.devicePixelRatio||1);
+    vb.innerHTML='';
+    for(let n=1;n<=pdf.numPages;n++){const pg=await pdf.getPage(n),v0=pg.getViewport({scale:1}),sc=w/v0.width,vp=pg.getViewport({scale:sc*dpr}),c=document.createElement('canvas');
+      c.width=vp.width;c.height=vp.height;c.style.width=(vp.width/dpr)+'px';c.style.height=(vp.height/dpr)+'px';vb.appendChild(c);await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise}
+  }catch(e){vb.innerHTML='<div style="color:#fff;padding:20px">Datei konnte nicht angezeigt werden.</div>'}
+}
+async function openBlob(b,name){vBlob=b;vz=1;$('#vt').textContent=name||'Beleg';$('#viewer').classList.add('on');await renderViewer()}
+async function openBeleg(k,name){const b=await bget(k);if(!b){busy='Beleg nicht auf diesem Gerät gespeichert.';render();return}openBlob(b,name)}
+async function extractPdf(file){
+  try{
+    if(!file.type.includes('pdf')&&!/\.pdf$/i.test(file.name))return {};
+    const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;let t='';
+    for(let n=1;n<=Math.min(pdf.numPages,6);n++){const c=await (await pdf.getPage(n)).getTextContent();t+=c.items.map(i=>i.str).join(' ')+'\n'}
+    t=t.replace(/\s+/g,' ');const num=x=>parseFloat(x.replace(/\./g,'').replace(',','.'));
+    let amount=null;const re=/(Gesamtbetrag|Rechnungsbetrag|Endbetrag|Zahlbetrag|zu zahlen|Gesamtsumme|Summe|Brutto)[^0-9]{0,40}(\d{1,3}(?:\.\d{3})*,\d{2})/gi;let m;
+    while((m=re.exec(t)))amount=num(m[2]);
+    const dm=t.match(/(\d{2})\.(\d{2})\.(20\d{2})/);
+    return {amount,date:dm?dm[3]+'-'+dm[2]+'-'+dm[1]:null,chars:t.length};
+  }catch(e){return {}}
+}
+function syncDraft(){const d=draft;if(!d||!$('#d_art'))return;d.art=$('#d_art').value;d.amount=$('#d_amount').value;d.date=$('#d_date').value;d.label=$('#d_label').value;d.beleg=$('#d_beleg').value;d.nb=$('#d_nb').checked;d.why=$('#d_why').value}
+async function attachFile(file){
+  syncDraft();draft._file=file;draft.beleg=file.name;draft.nb=false;
+  const x=await extractPdf(file);
+  if(!+draft.amount&&x.amount){draft.amount=x.amount;busy='Betrag aus PDF übernommen ('+f2(x.amount)+' €) – bitte prüfen.'}
+  else if(x.chars===0||x.chars===undefined)busy='Datei angehängt. Kein lesbarer Text (Scan?), bitte Betrag selbst eintragen.';
+  else busy='Datei angehängt.';
+  if(!draft.label)draft.label=file.name.replace(/\.[^.]+$/,'');
+  render();
+}
+function pickBelege(){let i=document.getElementById('belf');if(!i){i=document.createElement('input');i.type='file';i.id='belf';i.multiple=true;i.style.display='none';document.body.appendChild(i);i.addEventListener('change',()=>{od={files:[...i.files].map(f=>({name:f.name,file:f})),err:''};i.value='';render()})}i.click()}
 function odExtract(i){
   const f=od.files[i],n=f.name.toLowerCase();
   const art=(cfg.arts.find(a=>(a.kw||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean).some(x=>n.includes(x)))||{}).k||'sonst';
-  draft={id:null,art,amount:'',date:new Date().toISOString().slice(0,10),label:f.name.replace(/\.[^.]+$/,''),beleg:f.name};tab='rg';render();
+  draft={id:null,art,amount:'',date:new Date().toISOString().slice(0,10),label:f.name.replace(/\.[^.]+$/,''),beleg:f.name,_file:f.file};tab='rg';render();window.scrollTo(0,0);if(f.file)extractPdf(f.file).then(x=>{if(draft&&draft._file===f.file&&!+draft.amount&&x.amount){draft.amount=x.amount;busy='Betrag aus PDF übernommen ('+f2(x.amount)+' €) – bitte prüfen.';render()}})
 }
 function collectSt(){
   for(const i of document.querySelectorAll('[data-o]')){cfg.owners[i.dataset.o][i.dataset.f]=i.dataset.f==='vz'?+i.value||0:i.value}
@@ -406,12 +455,18 @@ document.addEventListener('click',async ev=>{
   else if(k==='new'){draft={id:null,art:Object.keys(ARTS).find(k=>!(k in WATER))||'wasser',amount:'',date:new Date().toISOString().slice(0,10),label:'',beleg:''};render()}
   else if(k==='edit'){const i=costs[year].find(x=>x.id===a.dataset.id);draft={...i};render();window.scrollTo(0,0)}
   else if(k==='dcancel'){draft=null;render()}
+  else if(k==='attach'){let f=document.getElementById('attf');if(!f){f=document.createElement('input');f.type='file';f.id='attf';f.accept='application/pdf,image/*';f.style.display='none';document.body.appendChild(f);f.addEventListener('change',()=>{if(f.files[0])attachFile(f.files[0]);f.value=''})}f.click()}
+  else if(k==='vform'){syncDraft();if(draft._file)openBlob(draft._file,draft.beleg);else openBeleg(bkey(draft.id),draft.beleg)}
+  else if(k==='view'){const i=costs[year].find(x=>x.id===a.dataset.id);openBeleg(bkey(a.dataset.id),i&&i.beleg)}
+  else if(k==='vclose'){$('#viewer').classList.remove('on');vBlob=null;$('#vb').innerHTML=''}
+  else if(k==='vz'){vz=Math.max(0.6,Math.min(4,vz+(+a.dataset.d)*0.4));if(vBlob)renderViewer()}
   else if(k==='dsave'){
-    const d=draft;d.art=$('#d_art').value;d.amount=r2($('#d_amount').value);d.date=$('#d_date').value;d.label=$('#d_label').value;d.beleg=$('#d_beleg').value.trim();d.nb=!d.beleg&&$('#d_nb').checked;d.why=d.nb?$('#d_why').value.trim():'';
+    const d=draft;d.art=$('#d_art').value;d.amount=r2($('#d_amount').value);d.date=$('#d_date').value;d.label=$('#d_label').value;d.beleg=$('#d_beleg').value.trim();if(!d.id)d.id=uid();const fl=d._file;delete d._file;d.nb=!d.beleg&&$('#d_nb').checked;d.why=d.nb?$('#d_why').value.trim():'';
     if(!d.amount){busy='Bitte Betrag eingeben.';render();return}
-    if(d.id){costs[year]=costs[year].map(x=>x.id===d.id?d:x)}else{d.id=uid();costs[year].push(d)}
+    if(costs[year].some(x=>x.id===d.id)){costs[year]=costs[year].map(x=>x.id===d.id?d:x)}else{costs[year].push(d)}
+    if(fl)await bput(bkey(d.id),fl);
     draft=null;busy='';await saveCosts(year);render()}
-  else if(k==='ddel'){costs[year]=costs[year].filter(x=>x.id!==draft.id);draft=null;await saveCosts(year);render()}
+  else if(k==='ddel'){if(draft.id)await bdel(bkey(draft.id));costs[year]=costs[year].filter(x=>x.id!==draft.id);draft=null;await saveCosts(year);render()}
   else if(k==='savem3'){cfg.mainM3=cfg.mainM3||{};cfg.mainM3[year]=+$('#m3').value||0;await saveCfg();busy='Gespeichert.';render()}
   else if(k==='pick')pickBelege();
   else if(k==='gozl'){tab='zl';render();window.scrollTo(0,0)}
@@ -457,7 +512,7 @@ function impInput(){let i=document.getElementById('impf');if(!i){i=document.crea
 (async()=>{
   const ys=[];for(let y=2026;y<=2032;y++)ys.push(y);
   $('#year').innerHTML=ys.map(y=>`<option ${y===year?'selected':''}>${y}</option>`).join('');
-  await loadAll();render();
+  await bload();await loadAll();render();
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
 </script>
