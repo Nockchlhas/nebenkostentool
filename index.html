@@ -50,6 +50,7 @@ details.card>summary{font-weight:600;font-size:16px;cursor:pointer;list-style:no
 <nav id="nav"></nav>
 <div id="viewer"><div class="vh"><b id="vt"></b><button class="b s" data-act="vz" data-d="-1">−</button><button class="b s" data-act="vz" data-d="1">+</button><button class="b" data-act="vclose">Schließen</button></div><div class="vb" id="vb"></div></div>
 <script>
+const APP_VERSION='1.9.0',APP_DATE='15.12.2026';
 let ARTS={},OLD_ARTS=[];
 const WATER={wasser:'Wasser/Abwasser (nach Fläche)',wasser_var:'Wasser/Abwasser (Verbrauch)',wasser_fix:'Wasser: feste Anteile (nach Fläche)'};
 function buildArts(){
@@ -153,7 +154,7 @@ function render(){
   $('#nav').innerHTML=nav.map(([k,t])=>`<button data-act="tab" data-k="${k}" class="${tab===k?'on':''}">${t}</button>`).join('');
   const el=$('#app');
   if(!cfg){el.innerHTML=`<div class="card"><h2>Noch keine Daten</h2><p class="mu">Importieren Sie die Startdaten (Datei startdaten.json) oder eine Sicherungsdatei.</p><div class="row w"><button class="b" data-act="imp">Datei importieren</button></div></div>`;return}
-  el.innerHTML=({ov:vOv,rg:vRg,ab:vAb,zl:()=>`<div class="card"><h2>Wasserzähler</h2>${vZl()}</div>`,st:vSt})[tab]()+(busy?`<div class="msg">${esc(busy)}</div>`:'');
+  el.innerHTML=({ov:vOv,rg:vRg,ab:vAb,zl:()=>`<div class="card"><h2>Wasserzähler</h2>${vZl()}</div>`,st:vSt})[tab]()+(busy?`<div class="msg">${esc(busy)}</div>`:'')+`<div class="mu" style="text-align:center;padding:14px 0">Version ${APP_VERSION} · ${APP_DATE}</div>`;
   el.querySelectorAll('details[data-sec]').forEach(d=>{d.open=d.dataset.def?openSec[d.dataset.sec]!==false:!!openSec[d.dataset.sec]})
 }
 const BUF=()=>{const b=cfg.forecast&&cfg.forecast.buf;return (b===undefined||b===''||isNaN(+b)?2:+b)/100};
@@ -277,6 +278,7 @@ function vSt(){
   h+=`<details class="card" data-sec="prog">${SUM('Prognose & Puffer','+'+(cfg.forecast?.g??3)+' % Preissteigerung · '+(cfg.forecast?.buf??2)+' % Puffer')}<div class="grid"><div><label>Preissteigerung %</label><input id="fg" type="number" step="0.1" value="${esc(cfg.forecast?.g??3)}"></div><div><label>Puffer / Ausfallwagnis %</label><input id="fb" type="number" step="0.1" value="${esc(cfg.forecast?.buf??2)}"></div></div>
   <details class="sub" data-sec="fov"><summary><span>Feste Jahreswerte je Kostenart<div class="mu sm">leer = Vorjahr + Steigerung</div></span></summary><div class="grid">${Object.entries(ARTS).filter(([k])=>k!=='wasser_var'&&k!=='wasser_fix').map(([k,v])=>`<div><label>${esc(v[0])} €/Jahr</label><input type="number" step="0.01" data-fov="${k}" value="${esc(cfg.forecast?.ov?.[k]??'')}"></div>`).join('')}</div></details></details>`;
   h+=`<details class="card" data-sec="dat">${SUM('Daten & Sicherung','Export und Import als Datei')}<p class="mu">Die Daten liegen nur auf diesem Gerät. Sichern Sie regelmäßig per Export und legen Sie die Datei z. B. in Ihrer Cloud ab. Angehängte Belege (PDF/Foto) sichern Sie getrennt mit „Belege exportieren“ (eigene Datei, kann groß sein).</p><div class="row w"><button class="b" data-act="exp">Export (Datei)</button><button class="b s" data-act="imp">Import (Datei)</button></div><div class="row w" style="margin-top:8px"><button class="b" data-act="expb">Belege exportieren</button><span class="mu">Import: gleiche Schaltfläche „Import (Datei)“ mit der Belege-Datei.</span></div></details>`;
+  h+=`<details class="card" data-sec="ver">${SUM('Über die App','Version '+APP_VERSION+' · '+APP_DATE)}<p class="mu">Zeigt die App nicht die neueste Version, tippen Sie auf „Nach Update suchen“. Die Daten bleiben erhalten.</p><button class="b" data-act="upd">Nach Update suchen</button></details>`;
   h+=`<div class="savebar"><button class="b" style="width:100%" data-act="savecfg">Einstellungen speichern</button></div>`;
   return h;
 }
@@ -470,6 +472,7 @@ document.addEventListener('click',async ev=>{
     await saveCosts(year);busy='„'+f.name+'“ zu '+ids.length+' Rechnung'+(ids.length>1?'en':'')+' zugeordnet.';render()}
   else if(k==='goBel'){openSec.bel=true;render();setTimeout(()=>{const e=document.querySelector('[data-sec=bel]');e&&e.scrollIntoView({behavior:'smooth'})},50)}
   else if(k==='addb'){window._addb=a.dataset.id;let f=document.getElementById('addf');if(!f){f=document.createElement('input');f.type='file';f.id='addf';f.accept='application/pdf,image/*';f.style.display='none';document.body.appendChild(f);f.addEventListener('change',async()=>{const file=f.files[0],id=window._addb;f.value='';if(!file)return;const it=costs[year].find(x=>x.id===id);if(!it)return;await bput(bkey(id),file);it.beleg=file.name;it.nb=false;it.why='';await saveCosts(year);busy='Beleg zu „'+it.label+'“ gespeichert.';render()})}f.click()}
+  else if(k==='upd'){busy='Suche Update …';render();try{const r=await navigator.serviceWorker.getRegistrations();for(const x of r)await x.unregister();for(const k of await caches.keys())await caches.delete(k)}catch(e){}location.href=location.pathname+'?v='+Date.now()}
   else if(k==='vclose'){$('#viewer').classList.remove('on');vBlob=null;$('#vb').innerHTML=''}
   else if(k==='vz'){vz=Math.max(0.6,Math.min(4,vz+(+a.dataset.d)*0.4));if(vBlob)renderViewer()}
   else if(k==='dsave'){
