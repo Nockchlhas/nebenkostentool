@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nebenkosten-Tool WEG</title>
+<meta name="theme-color" content="#1f5fbf">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script src="vendor/jspdf.umd.min.js"></script>
+<script src="vendor/msal-browser.min.js"></script>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--tx:#1c2430;--mu:#667085;--ac:#1f5fbf;--ok:#1a7f4b;--bad:#b42318;--wa:#b54708;--bd:#e3e6eb}
+@media(prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1b222b;--tx:#e8ecf2;--mu:#98a2b3;--ac:#6ea3f5;--ok:#4cc38a;--bad:#f97066;--wa:#fdb022;--bd:#2c3642}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:0 0 calc(74px + env(safe-area-inset-bottom))}
+header{padding:calc(14px + env(safe-area-inset-top)) 16px 6px;display:flex;gap:10px;align-items:center;justify-content:space-between}
+h1{font-size:18px;margin:0}h2{font-size:16px;margin:0 0 8px}h3{font-size:14px;margin:12px 0 6px;color:var(--mu);font-weight:600}
+main{padding:0 12px 12px;max-width:760px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin:10px 0}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:nowrap}.row.w{flex-wrap:wrap}.row>b{white-space:nowrap}
+.mu{color:var(--mu);font-size:13px}.ok{color:var(--ok)}.bad{color:var(--bad)}.wa{color:var(--wa)}
+.big{font-size:24px;font-weight:700}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;color:var(--mu);padding:10px 2px;font:inherit;font-size:12px}
+nav button.on{color:var(--ac);font-weight:700}
+button.b,select,input{font:inherit;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:8px 10px}
+button.b{background:var(--ac);color:#fff;border-color:var(--ac);cursor:pointer}
+button.b.s{background:none;color:var(--ac)}button.b.d{background:none;color:var(--bad);border-color:var(--bad)}
+input{width:100%}select{max-width:100%}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 4px;border-bottom:1px solid var(--bd);text-align:left;vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap}
+.bar{height:10px;background:var(--bd);border-radius:6px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--ac)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.grid label{font-size:12px;color:var(--mu);display:block}
+.tag{font-size:11px;padding:2px 7px;border-radius:99px;border:1px solid var(--bd);color:var(--mu)}
+.msg{padding:10px 12px;border-radius:10px;background:var(--bd);margin:8px 0;font-size:14px}
+</style>
+</head>
+<body>
+<header><h1>Nebenkosten WEG</h1><select id="year"></select></header>
+<main id="app"><div class="card">Lade …</div></main>
+<nav id="nav"></nav>
+<script>
+let ARTS={},OLD_ARTS=[];
+const WATER={wasser:'Wasser/Abwasser (nach Fläche)',wasser_var:'Wasser/Abwasser (Verbrauch)',wasser_fix:'Wasser: feste Anteile (nach Fläche)'};
+function buildArts(){
+  cfg.arts=cfg.arts||[];
+  for(const k in WATER)if(!cfg.arts.some(a=>a.k===k))cfg.arts.unshift({k,n:WATER[k],u:1,old:1,kw:''});
+  ARTS={};OLD_ARTS=[];
+  for(const a of cfg.arts){ARTS[a.k]=[a.n,a.u?1:0];if(a.old)OLD_ARTS.push(a.k)}
+}
+const KIND={abrechnung:'Mieter (Abrechnung)',pauschale:'Pauschale',selbst:'Selbstnutzung',extern:'Weiterer Eigentümer'};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f2=n=>(+n||0).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
+const eur=n=>f2(n)+' €';const pe=n=>f2(n)+' EUR';
+const r2=n=>Math.round((+n+Number.EPSILON)*100)/100;
+let db,dl,cfg=null,costs={},reads={},year=2026,tab='ov',busy='',od={files:null,err:''},draft=null;
+const uid=()=>Math.random().toString(36).slice(2,9);
+
+/* ---------- Persistenz ---------- */
+async function loadAll(){
+  const c=await db.doc('weg/config').get();cfg=c.exists?c.data():null;
+  if(cfg){buildArts();await loadYear(year)}
+}
+async function loadYear(y){
+  const [a,b]=await Promise.all([db.doc('costs/'+y).get(),db.doc('readings/'+y).get()]);
+  costs[y]=a.exists?(a.data().items||[]):[];reads[y]=b.exists?(b.data().items||[]):[];
+}
+const saveCfg=()=>db.doc('weg/config').set(JSON.parse(JSON.stringify(cfg)));
+const saveCosts=y=>db.doc('costs/'+y).set({items:costs[y]});
+const saveReads=y=>db.doc('readings/'+y).set({items:reads[y]});
+
+/* ---------- Berechnung ---------- */
+const totalArea=()=>cfg.units.reduce((s,u)=>s+(+u.area||0),0);
+function yearDates(y){return [new Date(Date.UTC(y,0,1)),new Date(Date.UTC(y,11,31))]}
+function dd(s){return new Date(s+'T00:00:00Z')}
+function days(a,b){return Math.round((b-a)/864e5)+1}
+function meterCons(m,y){
+  const rs=(reads[y]||[]).filter(r=>r.m===m).sort((a,b)=>a.d<b.d?-1:1);
+  if(rs.length<2)return null;
+  const end=rs.filter(r=>r.d<=y+'-12-31').pop(),startC=rs.filter(r=>r.d<=(y-1)+'-12-31').pop()||rs[0];
+  if(!end||end===startC)return null;return Math.max(0,end.v-startC.v);
+}
+function unitMeters(u){return (u.meters||[]).map((m,i)=>({id:u.id+':'+i,...m}))}
+function calc(y){
+  const items=costs[y]||[],A=totalArea(),T={};
+  for(const k in ARTS)T[k]=r2(items.filter(i=>i.art===k).reduce((s,i)=>s+(+i.amount||0),0));
+  const M=+(cfg.mainM3||{})[y]||0;
+  let mode='fläche',price=0,kell=0,loss=0;const cons={};
+  const sumU=cfg.units.map(u=>{let c=0,any=false;for(const m of unitMeters(u)){const v=meterCons(m.id,y);if(v!=null){c+=v;any=true}}cons[u.id]=any?c:null;return any?c:0});
+  const kc=meterCons('keller',y);
+  if(M>0&&T.wasser_var>0&&sumU.some(x=>x>0)){mode='verbrauch';price=T.wasser_var/M;kell=kc||0;loss=Math.max(0,M-sumU.reduce((a,b)=>a+b,0)-kell)}
+  const U={};
+  for(const u of cfg.units){
+    const sh=(+u.area||0)/A,a={};
+    for(const k in ARTS){
+      if(k==='wasser_var'&&mode==='verbrauch')a[k]=r2((cons[u.id]||0)*price+(kell+loss)*price*sh);
+      else a[k]=r2(T[k]*sh);
+    }
+    U[u.id]={sh,a,cons:cons[u.id]};
+  }
+  return {T,U,mode,price,M,kell,loss,A};
+}
+function unitPeriod(u,y){
+  const [y0,y1]=yearDates(y);let a=y0,b=y1;
+  if(u.von&&dd(u.von)>a)a=dd(u.von);if(u.bis&&dd(u.bis)<b)b=dd(u.bis);
+  return {a,b,n:Math.max(0,days(a,b)),of:days(y0,y1)};
+}
+function unitBill(u,y,C){
+  const p=unitPeriod(u,y),fr=p.n/p.of,old=!!cfg.nachtragJahr&&y<cfg.nachtragJahr,rows=[];
+  if(+u.grundsteuer)rows.push({k:'grundsteuer',n:'Grundsteuer',tot:+u.grundsteuer,key:'100 % × '+p.n+'/'+p.of,v:r2(u.grundsteuer*fr)});
+  for(const k in ARTS){
+    if(!ARTS[k][1])continue;if(u.kind==='abrechnung'&&old&&!OLD_ARTS.includes(k))continue;
+    const t=C.T[k];if(!t)continue;
+    const full=C.U[u.id].a[k];
+    rows.push({k,n:ARTS[k][0],tot:t,key:(C.U[u.id].sh*100).toFixed(2).replace('.',',')+' % × '+p.n+'/'+p.of+(k==='wasser_var'&&C.mode==='verbrauch'?' (Zähler)':''),v:r2(full*fr)});
+  }
+  const sum=r2(rows.reduce((s,r)=>s+r.v,0));
+  const months=Math.round(p.n/(p.of/12)*100)/100;
+  const vz=r2((+u.vz||0)*(u.kind==='abrechnung'?Math.round(months):0));
+  return {rows,sum,vz,months:Math.round(months),p,diff:r2(sum-vz)};
+}
+function ownerCalc(o,y,C){
+  const us=cfg.units.filter(u=>u.owner===o);const share=us.reduce((s,u)=>s+C.U[u.id].sh,0);
+  const rows=[];let sum=0;
+  for(const k in ARTS){if(!C.T[k])continue;const v=r2(us.reduce((s,u)=>s+C.U[u.id].a[k],0));rows.push({k,n:ARTS[k][0],tot:C.T[k],v});sum+=v}
+  const vzm=+cfg.owners[o].vz||0,vz=r2(vzm*12);
+  return {us,share,rows,sum:r2(sum),vz,vzm,diff:r2(sum-vz)};
+}
+function forecast(y){
+  const prev=y-1,base=costs[prev]&&costs[prev].length?prev:y;const g=(+cfg.forecast?.g||3)/100,ov=cfg.forecast?.ov||{};
+  const P={};for(const k in ARTS){
+    if(ov[k]!=null&&ov[k]!=='')P[k]=+ov[k];else P[k]=r2((costs[base]||[]).filter(i=>i.art===k).reduce((s,i)=>s+(+i.amount||0),0)*(1+g));
+  }
+  P.wasser=r2((P.wasser||0)+(P.wasser_var||0)+(P.wasser_fix||0));P.wasser_var=0;P.wasser_fix=0;
+  return {P,total:r2(Object.values(P).reduce((a,b)=>a+b,0)),base};
+}
+
+/* ---------- Rendering ---------- */
+function render(){
+  const nav=[['ov','Übersicht'],['rg','Rechnungen'],['zl','Zähler'],['ab','Abrechnung'],['st','Einstellungen']];
+  $('#nav').innerHTML=nav.map(([k,t])=>`<button data-act="tab" data-k="${k}" class="${tab===k?'on':''}">${t}</button>`).join('');
+  const el=$('#app');
+  if(!cfg){el.innerHTML=`<div class="card"><h2>Noch keine Daten</h2><p class="mu">Importieren Sie die Startdaten (Datei startdaten.json) oder stellen Sie eine OneDrive-Sicherung wieder her.</p><div class="row w"><button class="b" data-act="imp">Datei importieren</button><button class="b s" data-act="rs">Aus OneDrive</button></div></div><div class="card mu">OneDrive: Microsoft-Client-ID unter Einstellungen eintragen (nach dem Import der Datei).</div>`;return}
+  el.innerHTML=({ov:vOv,rg:vRg,zl:vZl,ab:vAb,st:vSt})[tab]()+(busy?`<div class="msg">${esc(busy)}</div>`:'');
+}
+function vOv(){
+  const C=calc(year),F=forecast(year+1);let h='';
+  const eT=cfg.units.length;
+  h+=`<div class="card"><div class="row"><div><div class="mu">Gesamtkosten ${year}</div><div class="big">${eur(Object.values(C.T).reduce((a,b)=>a+b,0))}</div></div><div class="mu">${eT} Einheiten · ${f2(C.A)} m²<br>Wasser: ${C.mode==='verbrauch'?'nach Zähler':'nach Fläche'}</div></div></div>`;
+  for(const o of ['J','B']){
+    const O=ownerCalc(o,year,C),pct=O.vz?Math.min(100,O.sum/O.vz*100):0;
+    const fS=F.total*O.share,need=fS*1.1/12;
+    h+=`<div class="card"><h2>${esc(cfg.owners[o].name)}</h2>
+    <div class="row"><span>Kostenanteil ${year}</span><b>${eur(O.sum)}</b></div>
+    <div class="row"><span>Vorauszahlungen (${eur(O.vzm)}/Monat)</span><b>${eur(O.vz)}</b></div>
+    <div class="bar"><i style="width:${pct}%"></i></div>
+    <div class="row"><span>${O.diff>0?'Nachzahlung':'Guthaben'}</span><b class="${O.diff>0?'bad':'ok'}">${eur(Math.abs(O.diff))}</b></div>
+    <h3>Prognose ${year+1}</h3>
+    <div class="row"><span>Erwartete Kosten (Basis ${F.base}, +${cfg.forecast?.g||3} %)</span><b>${eur(fS)}</b></div>
+    <div class="row"><span>Empfohlene Vorauszahlung inkl. 10 % Puffer</span><b>${eur(need)} / Monat</b></div>
+    <div class="row"><span>Aktuell</span><b class="${O.vzm>=need*0.97?'ok':'wa'}">${eur(O.vzm)} / Monat</b></div>
+    <div class="mu">Puffer aktuell: ${f2((O.vz/(fS||1)-1)*100)} % ${O.vz>=fS?'(ausreichend)':'(zu niedrig)'}</div></div>`;
+  }
+  h+=`<div class="card"><h3>Prognose je Kostenart ${year+1}</h3><table>${Object.entries(F.P).filter(([k,v])=>v).map(([k,v])=>`<tr><td>${esc(ARTS[k][0])}</td><td class="n">${eur(v)}</td></tr>`).join('')}</table><p class="mu">Basis: Vorjahreswerte mit Preissteigerung; Abweichungen unter Einstellungen → Prognose.</p></div>`;
+  return h;
+}
+function vRg(){
+  const items=(costs[year]||[]).slice().sort((a,b)=>(a.date||'')<(b.date||'')?-1:1);
+  let h=`<div class="card"><div class="row"><h2>Rechnungen ${year}</h2><button class="b" data-act="new">+ Neu</button></div>`;
+  if(draft)h+=formDraft();
+  h+=`<table>${items.map(i=>`<tr><td>${esc(i.date||'')}<br><span class="tag">${esc(ARTS[i.art]?.[0]||i.art)}</span></td><td>${esc(i.label||'')}<div class="mu">${esc(i.beleg||'')}${i.hint?' · '+esc(i.hint):''}</div></td><td class="n">${eur(i.amount)}<br><a href="#" data-act="edit" data-id="${i.id}">ändern</a></td></tr>`).join('')||'<tr><td>Noch keine Rechnungen</td></tr>'}</table></div>`;
+  h+=`<div class="card"><h2>Wasser: Hauptzähler</h2><div class="grid"><div><label>Verbrauch ${year} lt. Versorger (m³)</label><input id="m3" type="number" step="0.01" value="${esc((cfg.mainM3||{})[year]||'')}"></div><div style="align-self:end"><button class="b s" data-act="savem3">Speichern</button></div></div><p class="mu">Ab Einbau der Zähler: Wasser/Abwasser (Verbrauch) und Niederschlag/Grundpreis getrennt erfassen.</p></div>`;
+  h+=`<div class="card"><h2>OneDrive-Rechnungen</h2><div class="row w"><button class="b s" data-act="odlist">Ordner ${year} lesen</button><span class="mu">${esc(odPath())}</span></div>${od.err?`<div class="msg">${esc(od.err)}</div>`:''}`;
+  if(od.files)h+=`<table>${od.files.map((f,i)=>{const done=items.some(x=>x.beleg===f.name);return `<tr><td>${esc(f.name)}<div class="mu">${done?'<span class="ok">erfasst</span>':'noch nicht erfasst'}${f.url&&f.url.startsWith('https://')?` · <a href="${esc(f.url)}" target="_blank" rel="noopener">öffnen</a>`:''}</div></td><td class="n"><button class="b s" data-act="ext" data-i="${i}">Erfassen</button></td></tr>`}).join('')}</table>`;
+  return h+'</div>';
+}
+function formDraft(){
+  const d=draft;
+  return `<div class="card" style="border-color:var(--ac)"><div class="grid">
+  <div><label>Kostenart</label><select id="d_art">${Object.entries(ARTS).map(([k,v])=>`<option value="${k}" ${d.art===k?'selected':''}>${esc(v[0])}</option>`).join('')}</select></div>
+  <div><label>Betrag € (gezahlt in ${year})</label><input id="d_amount" type="number" step="0.01" value="${esc(d.amount)}"></div>
+  <div><label>Datum</label><input id="d_date" type="date" value="${esc(d.date)}"></div>
+  <div><label>Bezeichnung</label><input id="d_label" value="${esc(d.label)}"></div></div>
+  <div class="mu">${esc(d.beleg||'')}</div>
+  <div class="row w" style="margin-top:8px"><button class="b" data-act="dsave">Übernehmen</button><button class="b s" data-act="dcancel">Abbrechen</button>${d.id?'<button class="b d" data-act="ddel">Löschen</button>':''}</div></div>`;
+}
+function vZl(){
+  let h=`<div class="card"><h2>Zähler & Ablesungen</h2><p class="mu">Zähleruhren je Wohnung (Küche, Bad), ein Gemeinschaftszähler und der Hauptzähler. Funk-Auslesung folgt später; Ablesungen tragen die Quelle „manuell" oder „funk".</p></div>`;
+  const mets=[{id:'haupt',t:'Hauptzähler (Versorger)',nr:cfg.haupt?.nr||'',from:cfg.haupt?.from||''},{id:'keller',t:'Gemeinschaftszähler (alle gemeinsam)',nr:cfg.keller?.nr||'',from:cfg.keller?.from||''}];
+  h+=`<div class="card"><h3>Allgemein</h3>${mets.map(m=>mrow(m)).join('')}</div>`;
+  for(const u of cfg.units){
+    h+=`<div class="card"><div class="row"><b>Wohnung ${esc(u.id)}</b><span class="mu">${esc(cfg.owners[u.owner].name)}${u.name?' · '+esc(u.name):''}</span></div>${unitMeters(u).map(m=>mrow({id:m.id,t:m.loc,nr:m.nr,from:m.from})).join('')}</div>`;
+  }
+  h+=`<div class="card"><h3>Ablesung erfassen</h3><div class="grid"><div><label>Zähler</label><select id="r_m">${[{id:'haupt',t:'Hauptzähler'},{id:'keller',t:'Keller'},...cfg.units.flatMap(u=>unitMeters(u).map(m=>({id:m.id,t:'Whg '+u.id+' '+m.loc})))].map(m=>`<option value="${esc(m.id)}">${esc(m.t)}</option>`).join('')}</select></div>
+  <div><label>Datum</label><input id="r_d" type="date" value="${new Date().toISOString().slice(0,10)}"></div>
+  <div><label>Zählerstand (m³)</label><input id="r_v" type="number" step="0.001"></div>
+  <div><label>Quelle</label><select id="r_s"><option>manuell</option><option>funk</option></select></div></div><div style="margin-top:8px"><button class="b" data-act="addread">Ablesung speichern</button></div></div>`;
+  const rs=(reads[year]||[]).slice().sort((a,b)=>a.d<b.d?1:-1).slice(0,30);
+  h+=`<div class="card"><h3>Letzte Ablesungen ${year}</h3><table>${rs.map(r=>`<tr><td>${esc(r.d)}</td><td>${esc(r.m)}</td><td class="n">${f2(r.v)} m³</td><td class="mu">${esc(r.src)}</td><td><a href="#" data-act="delread" data-id="${r.id}">×</a></td></tr>`).join('')||'<tr><td>Keine</td></tr>'}</table></div>`;
+  return h;
+}
+function mrow(m){return `<div class="grid" style="margin:6px 0"><div><label>${esc(m.t)} – Zählernummer</label><input data-meter="${esc(m.id)}" data-f="nr" value="${esc(m.nr)}"></div><div><label>aktiv ab</label><input type="date" data-meter="${esc(m.id)}" data-f="from" value="${esc(m.from)}"></div></div>`}
+function vAb(){
+  const C=calc(year);let h=`<div class="card"><h2>Abrechnung ${year}</h2><p class="mu">Wasserverteilung: ${C.mode==='verbrauch'?`nach Zähler (${f2(C.price)} €/m³, Keller ${f2(C.kell)} m³, Verlust ${f2(C.loss)} m³)`:'nach Fläche (keine Zählerwerte)'}</p></div>`;
+  for(const o of ['J','B']){
+    const O=ownerCalc(o,year,C);
+    h+=`<div class="card"><div class="row"><h2>${esc(cfg.owners[o].name)}</h2><button class="b" data-act="pdfo" data-o="${o}">PDF Eigentümer</button></div>
+    <div class="row mu"><span>Anteil ${eur(O.sum)} · Vorauszahlung ${eur(O.vz)}</span><b class="${O.diff>0?'bad':'ok'}">${O.diff>0?'Nachzahlung':'Guthaben'} ${eur(Math.abs(O.diff))}</b></div>
+    <table>${O.us.map(u=>{const b=unitBill(u,year,C);return `<tr><td>Whg ${esc(u.id)}<div class="mu">${esc(u.name||'')} · ${f2(u.area)} m² · ${KIND[u.kind]||''}</div></td><td class="n">${eur(b.sum)}</td><td class="n"><button class="b s" data-act="pdfu" data-u="${esc(u.id)}">PDF</button></td></tr>`}).join('')}</table></div>`;
+  }
+  return h+`<div class="card mu">Hinweis: Mieterabrechnungen gelten für Wohnungen der Art „Mieter (Abrechnung)". Alle anderen erhalten eine interne Kostenaufstellung.</div>`;
+}
+function vSt(){
+  let h=`<div class="card"><h2>Eigentümer & Vorauszahlungen</h2>`;
+  for(const o of ['J','B'])h+=`<div class="grid" style="margin:6px 0"><div><label>Name</label><input data-o="${o}" data-f="name" value="${esc(cfg.owners[o].name)}"></div><div><label>Vorauszahlung €/Monat</label><input type="number" step="0.01" data-o="${o}" data-f="vz" value="${esc(cfg.owners[o].vz)}"></div></div>`;
+  h+=`</div><div class="card"><h2>Kostenarten</h2><p class="mu">Eigene Kostenarten anlegen. „Umlagefähig" = wird auf Mieter umgelegt. „Alt" = zählt auch vor dem Jahr, ab dem alle Arten gelten. Stichwörter (kommagetrennt) ordnen Dateinamen automatisch zu. Die drei Wasserarten sind fest.</p>
+  <div class="grid"><div><label>Alle Arten gelten für Mieter ab Jahr (leer = immer)</label><input id="nj" type="number" value="${esc(cfg.nachtragJahr||'')}"></div><div><label>Hinweis auf Mieter-PDF</label><input id="mn" value="${esc(cfg.mieterNote||'')}"></div></div>
+  ${cfg.arts.map((a,i)=>`<div style="border-top:1px solid var(--bd);padding-top:8px;margin-top:8px"><div class="grid"><div><label>Name${a.k in WATER?' (fest)':''}</label><input data-ai="${i}" data-f="n" value="${esc(a.n)}"></div><div><label>Stichwörter</label><input data-ai="${i}" data-f="kw" value="${esc(a.kw||'')}"></div></div><div class="row w" style="margin-top:4px"><label><input type="checkbox" style="width:auto" data-ai="${i}" data-f="u" ${a.u?'checked':''}> umlagefähig</label><label><input type="checkbox" style="width:auto" data-ai="${i}" data-f="old" ${a.old?'checked':''}> alt</label>${a.k in WATER?'':`<button class="b d" data-act="delart" data-i="${i}">Löschen</button>`}</div></div>`).join('')}
+  <div style="margin-top:8px"><button class="b s" data-act="addart">+ Kostenart</button></div></div><div class="card"><h2>Prognose</h2><div class="grid"><div><label>Preissteigerung %</label><input id="fg" type="number" step="0.1" value="${esc(cfg.forecast?.g??3)}"></div></div><h3>Feste Werte je Kostenart (leer = Vorjahr + Steigerung)</h3><div class="grid">${Object.entries(ARTS).filter(([k])=>k!=='wasser_var'&&k!=='wasser_fix').map(([k,v])=>`<div><label>${esc(v[0])} € / Jahr</label><input type="number" step="0.01" data-fov="${k}" value="${esc(cfg.forecast?.ov?.[k]??'')}"></div>`).join('')}</div></div>`;
+  h+=`<div class="card"><h2>Wohnungen</h2><p class="mu">Fläche gesamt: ${f2(totalArea())} m². Namen beim zweiten Eigentümer (B) bleiben leer.</p>`;
+  for(const u of cfg.units)h+=`<div style="border-top:1px solid var(--bd);padding-top:8px;margin-top:8px"><b>Wohnung ${esc(u.id)}</b><div class="grid">
+  <div><label>Eigentümer</label><select data-u="${esc(u.id)}" data-f="owner"><option value="J" ${u.owner==='J'?'selected':''}>${esc(cfg.owners.J.name)}</option><option value="B" ${u.owner==='B'?'selected':''}>${esc(cfg.owners.B.name)}</option></select></div>
+  <div><label>Fläche m²</label><input type="number" step="0.01" data-u="${esc(u.id)}" data-f="area" value="${esc(u.area)}"></div>
+  <div><label>Art</label><select data-u="${esc(u.id)}" data-f="kind">${Object.entries(KIND).map(([k,v])=>`<option value="${k}" ${u.kind===k?'selected':''}>${v}</option>`).join('')}</select></div>
+  <div><label>Mieter (nur Eigentümer J)</label><input data-u="${esc(u.id)}" data-f="name" value="${esc(u.name||'')}" ${u.owner==='B'?'disabled':''}></div>
+  <div><label>Vorauszahlung €/Monat</label><input type="number" step="0.01" data-u="${esc(u.id)}" data-f="vz" value="${esc(u.vz||'')}"></div>
+  <div><label>Grundsteuer €/Jahr</label><input type="number" step="0.01" data-u="${esc(u.id)}" data-f="grundsteuer" value="${esc(u.grundsteuer||'')}"></div>
+  <div><label>Nutzung von</label><input type="date" data-u="${esc(u.id)}" data-f="von" value="${esc(u.von||'')}"></div>
+  <div><label>Nutzung bis</label><input type="date" data-u="${esc(u.id)}" data-f="bis" value="${esc(u.bis||'')}"></div></div></div>`;
+  h+=`</div><div class="card"><button class="b" data-act="savecfg">Alle Einstellungen speichern</button></div>`;
+  h+=`<div class="card"><h2>Daten & OneDrive</h2><p class="mu">Die Daten liegen nur auf diesem Gerät. Sichern Sie regelmäßig (Datei oder OneDrive, Ordner „Nebenkostentool-Daten").</p>
+  <div class="grid"><div><label>Microsoft-Client-ID</label><input id="cid" value="${esc(localStorage.getItem('wegClientId')||'')}"></div><div><label>Adresse (für PDFs)</label><input id="adr" value="${esc(cfg.address||'')}"></div><div><label>Rechnungsordner in OneDrive</label><input id="odp" value="${esc(cfg.odPath||'')}" placeholder="z. B. Ordner/Unterordner"></div></div>
+  <div class="row w" style="margin-top:8px"><button class="b s" data-act="savecid">ID & Pfad speichern</button><button class="b" data-act="bk">Sicherung → OneDrive</button><button class="b s" data-act="rs">Wiederherstellen</button></div>
+  <div class="row w" style="margin-top:8px"><button class="b s" data-act="exp">Export (Datei)</button><button class="b s" data-act="imp">Import (Datei)</button></div></div>`;
+  return h;
+}
+
+/* ---------- PDF ---------- */
+function mkPdf(title,sub,head,rows,foot,note){
+  const {jsPDF}=window.jspdf,d=new jsPDF({unit:'mm',format:'a4'});let y=20;
+  d.setFont('helvetica','bold');d.setFontSize(16);d.text(title,15,y);y+=7;d.setFont('helvetica','normal');d.setFontSize(10);
+  for(const s of sub){d.text(s,15,y);y+=5}y+=4;
+  const X=[15,95,135,175];d.setFont('helvetica','bold');head.forEach((t,i)=>d.text(t,i===3?195:X[i],y,{align:i===3?'right':'left'}));y+=2;d.line(15,y,195,y);y+=5;d.setFont('helvetica','normal');
+  for(const r of rows){if(y>270){d.addPage();y=20}r.forEach((t,i)=>d.text(String(t),i===3?195:X[i],y,{align:i===3?'right':'left'}));y+=6}
+  d.line(15,y-3,195,y-3);y+=2;
+  for(const [a,b,bold] of foot){if(y>275){d.addPage();y=20}d.setFont('helvetica',bold?'bold':'normal');d.text(a,15,y);d.text(b,195,y,{align:'right'});y+=6}
+  y+=4;d.setFont('helvetica','normal');d.setFontSize(9);for(const l of d.splitTextToSize(note,180)){if(y>285){d.addPage();y=20}d.text(l,15,y);y+=4.5}
+  return d.output('blob');
+}
+async function save(name,blob){
+  if(!dl){busy='Download in dieser Ansicht nicht verfügbar.';render();return}
+  try{await dl.save({filename:name,data:blob});busy=''}catch(e){busy=e.code==='declined'?'':'Speichern fehlgeschlagen: '+(e.code||'')}
+  render();
+}
+function pdfOwner(o){
+  const C=calc(year),O=ownerCalc(o,year,C);
+  const rows=O.rows.map(r=>[r.n,pe(r.tot),f2(O.share*100)+' % Fläche',pe(r.v)]);
+  const sub=[(cfg.address||'')+' – Eigentümer '+cfg.owners[o].name,'Abrechnungszeitraum 01.01.'+year+' – 31.12.'+year,'Wohnungen: '+O.us.map(u=>u.id).join(', ')+' ('+f2(O.us.reduce((s,u)=>s+(+u.area),0))+' m² von '+f2(C.A)+' m²)'];
+  const unitLines=O.us.map(u=>{const b=unitBill(u,year,C);return 'Whg '+u.id+(u.name&&u.owner==='J'?' ('+u.name+')':'')+': '+f2(u.area)+' m²'+(C.U[u.id].cons!=null?', Wasser '+f2(C.U[u.id].cons)+' m³':'')});
+  const note='Wasser: '+(C.mode==='verbrauch'?'verbrauchsabhängig nach Zählern, Gemeinschaftszähler und Differenz nach Fläche.':'nach Fläche (Zähler noch nicht aktiv).')+'\n'+unitLines.join('\n');
+  const blob=mkPdf('Nebenkostenabrechnung '+year,sub,['Kostenart','Gesamt WEG','Schlüssel','Anteil'],rows,[['Summe Kostenanteil',pe(O.sum),true],['abzüglich Vorauszahlungen ('+pe(O.vzm)+' × 12)',pe(O.vz),false],[O.diff>0?'Nachzahlung':'Guthaben',pe(Math.abs(O.diff)),true]],note);
+  save('Eigentuemer_'+cfg.owners[o].name+'_'+year+'.pdf',blob);
+}
+function pdfUnit(id){
+  const u=cfg.units.find(x=>x.id===id),C=calc(year),b=unitBill(u,year,C);
+  const who=u.owner==='J'&&u.name?u.name:'';
+  const mieter=u.kind==='abrechnung';
+  const rows=b.rows.map(r=>[r.n,pe(r.tot),r.key,pe(r.v)]);
+  const sub=[(cfg.address||'')+' – Wohnung '+u.id+' ('+f2(u.area)+' m²)'+(who?' – '+who:''),'Abrechnungszeitraum 01.01.'+year+' – 31.12.'+year,'Nutzungszeitraum '+b.p.a.toISOString().slice(0,10).split('-').reverse().join('.')+' – '+b.p.b.toISOString().slice(0,10).split('-').reverse().join('.')];
+  const foot=mieter?[['Gesamtsumme Betriebskosten',pe(b.sum),true],['abzüglich Vorauszahlungen ('+b.months+' × '+pe(u.vz)+')',pe(b.vz),false],[b.diff>0?'Nachzahlung':'Guthaben',pe(Math.abs(b.diff)),true]]:[['Kostenanteil (intern)',pe(b.sum),true]];
+  const note=mieter?'Umlageschlüssel: Wohnfläche. Die Abrechnungsbelege können nach Terminabsprache eingesehen werden.'+(cfg.mieterNote?' '+cfg.mieterNote:''):'Interne Kostenaufstellung, keine Abrechnung gegenüber Mietern.';
+  save((mieter?'Mieterabrechnung_':'Aufstellung_')+'Whg'+u.id+'_'+year+'.pdf',mkPdf(mieter?'Betriebskostenabrechnung '+year:'Kostenaufstellung '+year,sub,['Kostenart','Gesamt','Schlüssel','Anteil'],rows,foot,note));
+}
+
+/* ---------- OneDrive (Microsoft Graph) ---------- */
+let pca=null;
+const odPath=()=>(cfg&&cfg.odPath||'')+'/'+year;
+const encP=p=>p.split('/').map(encodeURIComponent).join('/');
+async function msInit(){
+  const id=localStorage.getItem('wegClientId');if(!id)throw {code:'noclient'};
+  if(!pca){pca=new msal.PublicClientApplication({auth:{clientId:id,authority:'https://login.microsoftonline.com/consumers',redirectUri:location.origin+location.pathname},cache:{cacheLocation:'localStorage'}});await pca.initialize();await pca.handleRedirectPromise().catch(()=>{})}
+  return pca;
+}
+async function token(){
+  const p=await msInit(),sc=['Files.ReadWrite'],acc=p.getAllAccounts()[0];
+  try{if(!acc)throw 0;return (await p.acquireTokenSilent({scopes:sc,account:acc})).accessToken}
+  catch(e){try{return (await p.acquireTokenPopup({scopes:sc})).accessToken}catch(e2){await p.acquireTokenRedirect({scopes:sc});throw {code:'redirect'}}}
+}
+async function graph(path,opt={}){
+  const t=await token(),r=await fetch('https://graph.microsoft.com/v1.0'+path,{...opt,headers:{Authorization:'Bearer '+t,...(opt.headers||{})}});
+  if(!r.ok)throw {code:'http'+r.status};return r;
+}
+function odErr(e){const c=e&&e.code;return c==='noclient'?'Bitte zuerst die Microsoft-Client-ID unter Einstellungen eintragen.':c==='http404'?'Ordner/Datei in OneDrive nicht gefunden.':c==='redirect'?'Weiterleitung zur Microsoft-Anmeldung …':'OneDrive-Fehler: '+(c||(e&&e.errorCode)||'unbekannt')}
+async function odList(){
+  if(!cfg.odPath){od={files:null,err:'Bitte zuerst den Rechnungsordner unter Einstellungen eintragen.'};render();return}
+  od={files:null,err:''};busy='Lese OneDrive …';render();
+  try{const r=await graph('/me/drive/root:/'+encP(odPath())+':/children?$select=name,size,file,webUrl&$top=200');
+    od.files=(await r.json()).value.filter(x=>x.file).map(x=>({name:x.name,url:x.webUrl}))}
+  catch(e){od.err=odErr(e)}
+  busy='';render();
+}
+function odExtract(i){
+  const f=od.files[i],n=f.name.toLowerCase();
+  const art=(cfg.arts.find(a=>(a.kw||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean).some(x=>n.includes(x)))||{}).k||'sonst';
+  draft={id:null,art,amount:'',date:new Date().toISOString().slice(0,10),label:f.name.replace(/\.[^.]+$/,''),beleg:f.name};tab='rg';render();
+}
+async function backupOD(){
+  busy='Sichere …';render();
+  try{await graph('/me/drive/root:/Nebenkostentool-Daten/backup.json:/content',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(store)});busy='Sicherung in OneDrive gespeichert.'}
+  catch(e){busy=odErr(e)}
+  render();
+}
+async function restoreOD(){
+  busy='Lade Sicherung …';render();
+  try{const r=await graph('/me/drive/root:/Nebenkostentool-Daten/backup.json:/content'),j=await r.json();
+    for(const k of Object.keys(store))delete store[k];Object.assign(store,j);persist();await loadAll();busy='Wiederhergestellt.'}
+  catch(e){busy=odErr(e)}
+  render();
+}
+function collectSt(){
+  for(const i of document.querySelectorAll('[data-o]')){cfg.owners[i.dataset.o][i.dataset.f]=i.dataset.f==='vz'?+i.value||0:i.value}
+  for(const i of document.querySelectorAll('[data-u]')){const u=cfg.units.find(x=>x.id===i.dataset.u),f=i.dataset.f;u[f]=['area','vz','grundsteuer'].includes(f)?(+i.value||0):i.value;if(u.owner==='B')u.name=''}
+  cfg.forecast=cfg.forecast||{};cfg.forecast.g=+$('#fg').value||0;cfg.forecast.ov={};
+  for(const i of document.querySelectorAll('[data-fov]'))if(i.value!=='')cfg.forecast.ov[i.dataset.fov]=+i.value;
+  for(const i of document.querySelectorAll('[data-ai]')){const a=cfg.arts[+i.dataset.ai],f=i.dataset.f;a[f]=(f==='u'||f==='old')?(i.checked?1:0):i.value}
+  cfg.nachtragJahr=+$('#nj').value||0;cfg.mieterNote=$('#mn').value.trim();buildArts();
+}
+/* ---------- Events ---------- */
+document.addEventListener('click',async ev=>{
+  const a=ev.target.closest('[data-act]');if(!a)return;ev.preventDefault();const k=a.dataset.act;
+  if(k==='tab'){tab=a.dataset.k;render()}
+  else if(k==='new'){draft={id:null,art:Object.keys(ARTS).find(k=>!(k in WATER))||'wasser',amount:'',date:new Date().toISOString().slice(0,10),label:'',beleg:''};render()}
+  else if(k==='edit'){const i=costs[year].find(x=>x.id===a.dataset.id);draft={...i};render()}
+  else if(k==='dcancel'){draft=null;render()}
+  else if(k==='dsave'){
+    const d=draft;d.art=$('#d_art').value;d.amount=r2($('#d_amount').value);d.date=$('#d_date').value;d.label=$('#d_label').value;
+    if(!d.amount){busy='Bitte Betrag eingeben.';render();return}
+    if(d.id){costs[year]=costs[year].map(x=>x.id===d.id?d:x)}else{d.id=uid();costs[year].push(d)}
+    draft=null;busy='';await saveCosts(year);render()}
+  else if(k==='ddel'){costs[year]=costs[year].filter(x=>x.id!==draft.id);draft=null;await saveCosts(year);render()}
+  else if(k==='savem3'){cfg.mainM3=cfg.mainM3||{};cfg.mainM3[year]=+$('#m3').value||0;await saveCfg();busy='Gespeichert.';render()}
+  else if(k==='odlist')odList();
+  else if(k==='ext')odExtract(+a.dataset.i);
+  else if(k==='bk')backupOD();
+  else if(k==='rs')restoreOD();
+  else if(k==='exp'){save('nebenkosten-daten.json',new Blob([JSON.stringify(store)],{type:'application/json'}))}
+  else if(k==='imp'){impInput().click()}
+  else if(k==='savecid'){localStorage.setItem('wegClientId',$('#cid').value.trim());cfg.odPath=$('#odp').value.trim();cfg.address=$('#adr').value.trim();await saveCfg();pca=null;busy='Gespeichert.';render()}
+  else if(k==='addread'){const v=parseFloat($('#r_v').value);if(isNaN(v)){busy='Zählerstand fehlt.';render();return}
+    const d=$('#r_d').value,y=+d.slice(0,4);if(!reads[y])await loadYear(y);reads[y].push({id:uid(),m:$('#r_m').value,d,v,src:$('#r_s').value});await saveReads(y);if(y!==year)await loadYear(year);busy='Ablesung gespeichert.';render()}
+  else if(k==='delread'){reads[year]=reads[year].filter(r=>r.id!==a.dataset.id);await saveReads(year);render()}
+  else if(k==='pdfo')pdfOwner(a.dataset.o);
+  else if(k==='pdfu')pdfUnit(a.dataset.u);
+  else if(k==='addart'){collectSt();cfg.arts.push({k:'a'+uid(),n:'Neue Kostenart',u:1,old:0,kw:''});buildArts();await saveCfg();render()}
+  else if(k==='delart'){collectSt();const idx=+a.dataset.i,art=cfg.arts[idx];
+    if((costs[year]||[]).some(c=>c.art===art.k)){busy='Kostenart wird noch von Rechnungen verwendet.';render();return}
+    cfg.arts.splice(idx,1);buildArts();await saveCfg();busy='';render()}
+  else if(k==='savecfg'){collectSt();await saveCfg();busy='Gespeichert.';render()}
+});
+document.addEventListener('change',async ev=>{
+  const t=ev.target;
+  if(t.id==='impf'&&t.files[0]){
+    try{const j=JSON.parse(await t.files[0].text());if(!j['weg/config'])throw 0;for(const k of Object.keys(store))delete store[k];Object.assign(store,j);persist();await loadAll();busy='Importiert.'}catch(e){busy='Datei ungültig.'}
+    t.value='';render()}
+  else if(t.dataset&&t.dataset.meter){
+    const id=t.dataset.meter,f=t.dataset.f;
+    if(id==='haupt'||id==='keller'){cfg[id]=cfg[id]||{};cfg[id][f]=t.value}
+    else{const [uid_,i]=id.split(':'),u=cfg.units.find(x=>x.id===uid_);u.meters[+i][f]=t.value}
+    await saveCfg();busy='Gespeichert.';render()}
+});
+$('#year').addEventListener('change',async e=>{year=+e.target.value;od={files:null,err:''};busy='Lade …';render();if(cfg)await loadYear(year);busy='';render()});
+
+/* ---------- Lokale Speicherung & Start ---------- */
+let store={};
+try{store=JSON.parse(localStorage.getItem('wegdb')||'{}')}catch(e){store={}}
+function persist(){try{localStorage.setItem('wegdb',JSON.stringify(store))}catch(e){busy='Speichern fehlgeschlagen (Speicher voll?)'}}
+db={doc:p=>({get:async()=>({exists:p in store,data:()=>store[p]}),set:async d=>{store[p]=JSON.parse(JSON.stringify(d));persist()}})};
+dl={save:async({filename,data})=>{
+  const f=new File([data],filename,{type:data.type||'application/octet-stream'});
+  if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:filename});return}catch(e){if(e&&e.name==='AbortError')return}}
+  const u=URL.createObjectURL(data),a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
+}};
+function impInput(){let i=document.getElementById('impf');if(!i){i=document.createElement('input');i.type='file';i.id='impf';i.accept='application/json,.json';i.style.display='none';document.body.appendChild(i)}return i}
+(async()=>{
+  const ys=[];for(let y=2026;y<=2032;y++)ys.push(y);
+  $('#year').innerHTML=ys.map(y=>`<option ${y===year?'selected':''}>${y}</option>`).join('');
+  await loadAll();render();
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();
+</script>
+</body>
+</html>
