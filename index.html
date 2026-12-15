@@ -178,7 +178,7 @@ function vOv(){
   <h3>Anteil am Überschuss ${year}</h3>${['J','B'].map(o=>`<div class="row"><span>${esc(cfg.owners[o].name)}</span><b>${Os[o].diff>0?'−':''}${eur(Math.abs(Os[o].diff))}</b></div>`).join('')}</details></div>`;
   const todo=[];
   if(miss.length)todo.push(`${miss.length} Rechnung${miss.length>1?'en':''} ohne Beleg <a href="#" data-act="tab" data-k="rg">anzeigen</a>`);
-  if(C.mode!=='verbrauch')todo.push('Wasser wird nach Fläche verteilt (noch keine Zählerwerte)');
+  if(C.mode!=='verbrauch')todo.push('Wasser wird nach Fläche verteilt (noch keine Zählerwerte) <a href="#" data-act="gozl">Zähler öffnen</a>');
   h+=`<div class="card"><h3 style="margin-top:0">Offen</h3>${todo.length?todo.map(t=>`<div class="row" style="margin:4px 0"><span>• ${t}</span></div>`).join(''):'<span class="ok">Alles vollständig ✓</span>'}<div class="mu" style="margin-top:6px">${f2(C.A)} m² Gesamtfläche</div></div>`;
   h+=`<details class="card"><summary>Prognose je Kostenart ${year+1}</summary><table>${Object.entries(F.P).filter(([k,v])=>v).map(([k,v])=>`<tr><td>${esc(ARTS[k][0])}</td><td class="n">${eur(v)}</td></tr>`).join('')}</table><p class="mu">Basis: Vorjahreswerte mit Preissteigerung; Änderungen unter ⚙ Einstellungen → Prognose.</p></details>`;
   return h;
@@ -213,20 +213,20 @@ function formDraft(){
   <div class="row w" style="margin-top:8px"><button class="b" data-act="dsave">Übernehmen</button><button class="b s" data-act="dcancel">Abbrechen</button>${d.id?'<button class="b d" data-act="ddel">Löschen</button>':''}</div></div>`;
 }
 function vZl(){
-  let h=`<div class="card"><h2>Zähler & Ablesungen</h2><p class="mu">Zähleruhren je Wohnung (Küche, Bad), ein Gemeinschaftszähler und der Hauptzähler. Funk-Auslesung folgt später; Ablesungen tragen die Quelle „manuell" oder „funk".</p></div>`;
-  h+=`<div class="card"><h2>Wasser: Hauptzähler</h2><div class="grid"><div><label>Verbrauch ${year} lt. Versorger (m³)</label><input id="m3" type="number" step="0.01" value="${esc((cfg.mainM3||{})[year]||'')}"></div><div style="align-self:end"><button class="b s" data-act="savem3">Speichern</button></div></div><p class="mu">Ab Einbau der Zähler: Wasser/Abwasser (Verbrauch) und Niederschlag/Grundpreis getrennt erfassen.</p></div>`;
-  const mets=[{id:'haupt',t:'Hauptzähler (Versorger)',nr:cfg.haupt?.nr||'',from:cfg.haupt?.from||''},{id:'keller',t:'Gemeinschaftszähler (alle gemeinsam)',nr:cfg.keller?.nr||'',from:cfg.keller?.from||''}];
-  h+=`<div class="card"><h3>Allgemein</h3>${mets.map(m=>mrow(m)).join('')}</div>`;
-  for(const u of cfg.units){
-    h+=`<div class="card"><div class="row"><b>Wohnung ${esc(u.id)}</b><span class="mu">${esc(cfg.owners[u.owner].name)}${u.name?' · '+esc(u.name):''}</span></div>${unitMeters(u).map(m=>mrow({id:m.id,t:m.loc,nr:m.nr,from:m.from})).join('')}</div>`;
-  }
-  h+=`<div class="card"><h3>Ablesung erfassen</h3><div class="grid"><div><label>Zähler</label><select id="r_m">${[{id:'haupt',t:'Hauptzähler'},{id:'keller',t:'Keller'},...cfg.units.flatMap(u=>unitMeters(u).map(m=>({id:m.id,t:'Whg '+u.id+' '+m.loc})))].map(m=>`<option value="${esc(m.id)}">${esc(m.t)}</option>`).join('')}</select></div>
+  const gen=[{id:'haupt',t:'Hauptzähler (Versorger)',nr:cfg.haupt?.nr||'',from:cfg.haupt?.from||''},{id:'keller',t:'Gemeinschaftszähler (Garten/Keller)',nr:cfg.keller?.nr||'',from:cfg.keller?.from||''}];
+  const mets=[...gen,...cfg.units.flatMap(u=>unitMeters(u).map(m=>({id:m.id,t:'Whg '+u.id+' · '+m.loc,nr:m.nr,from:m.from})))];
+  const label=Object.fromEntries(mets.map(m=>[m.id,m.t])),filled=mets.filter(m=>m.nr).length;
+  let h=`<div class="mu" style="margin-bottom:8px">${filled} von ${mets.length} Zählernummern erfasst · Funk-Auslesung folgt später (Quelle „funk").</div>`;
+  h+=`<h3>Neue Ablesung</h3><div class="grid"><div><label>Zähler</label><select id="r_m">${mets.map(m=>`<option value="${esc(m.id)}">${esc(m.t)}</option>`).join('')}</select></div>
   <div><label>Datum</label><input id="r_d" type="date" value="${new Date().toISOString().slice(0,10)}"></div>
   <div><label>Zählerstand (m³)</label><input id="r_v" type="number" step="0.001"></div>
-  <div><label>Quelle</label><select id="r_s"><option>manuell</option><option>funk</option></select></div></div><div style="margin-top:8px"><button class="b" data-act="addread">Ablesung speichern</button></div></div>`;
+  <div><label>Quelle</label><select id="r_s"><option>manuell</option><option>funk</option></select></div></div><div style="margin:8px 0"><button class="b" data-act="addread">Ablesung speichern</button></div>`;
   const rs=(reads[year]||[]).slice().sort((a,b)=>a.d<b.d?1:-1).slice(0,30);
-  h+=`<div class="card"><h3>Letzte Ablesungen ${year}</h3><table>${rs.map(r=>`<tr><td>${esc(r.d)}</td><td>${esc(r.m)}</td><td class="n">${f2(r.v)} m³</td><td class="mu">${esc(r.src)}</td><td><a href="#" data-act="delread" data-id="${r.id}">×</a></td></tr>`).join('')||'<tr><td>Keine</td></tr>'}</table></div>`;
-  return h;
+  h+=`<h3>Ablesungen ${year}</h3>${rs.map(r=>`<div class="inv" style="align-items:center"><div class="d">${esc(dmy(r.d).slice(0,5))}</div><div class="t">${esc(label[r.m]||r.m)}<div class="mu">${esc(r.src)}</div></div><div class="a">${f2(r.v)} m³</div><a href="#" data-act="delread" data-id="${r.id}" style="padding:0 6px">×</a></div>`).join('')||'<div class="mu">Noch keine Ablesungen.</div>'}`;
+  h+=`<h3>Hauptzähler: Verbrauch lt. Versorger</h3><div class="grid"><div><label>${year} (m³)</label><input id="m3" type="number" step="0.01" value="${esc((cfg.mainM3||{})[year]||'')}"></div><div style="align-self:end"><button class="b s" data-act="savem3">Speichern</button></div></div>`;
+  h+=`<details data-sec="znr" style="margin-top:12px"><summary class="mu">Zählernummern & Einbaudatum (${filled}/${mets.length})</summary><h3>Allgemein</h3>${gen.map(mrow).join('')}`;
+  for(const u of cfg.units)h+=`<h3>Wohnung ${esc(u.id)} · ${esc(cfg.owners[u.owner].name)}${u.owner==='J'&&u.name?' · '+esc(u.name):''}</h3>${unitMeters(u).map(m=>mrow({id:m.id,t:m.loc,nr:m.nr,from:m.from})).join('')}`;
+  return h+'</details>';
 }
 function mrow(m){return `<div class="grid" style="margin:6px 0"><div><label>${esc(m.t)} – Zählernummer</label><input data-meter="${esc(m.id)}" data-f="nr" value="${esc(m.nr)}"></div><div><label>aktiv ab</label><input type="date" data-meter="${esc(m.id)}" data-f="from" value="${esc(m.from)}"></div></div>`}
 function vAb(){
@@ -261,7 +261,7 @@ function vSt(){
   <div><label>Grundsteuer €/Jahr</label><input type="number" step="0.01" data-u="${esc(u.id)}" data-f="grundsteuer" value="${esc(u.grundsteuer||'')}"></div>
   <div><label>Nutzung von</label><input type="date" data-u="${esc(u.id)}" data-f="von" value="${esc(u.von||'')}"></div>
   <div><label>Nutzung bis</label><input type="date" data-u="${esc(u.id)}" data-f="bis" value="${esc(u.bis||'')}"></div></div></div>`;
-  h+=`</details><details class="card" data-sec="zl"><summary>Zähler & Ablesungen</summary>${vZl()}</details><div class="card" style="position:sticky;bottom:70px"><button class="b" style="width:100%" data-act="savecfg">Einstellungen speichern</button></div>`;
+  h+=`</details><details class="card" data-sec="zl"><summary>Wasserzähler & Ablesungen</summary>${vZl()}</details><div class="card" style="position:sticky;bottom:70px"><button class="b" style="width:100%" data-act="savecfg">Einstellungen speichern</button></div>`;
   h+=`<details class="card" data-sec="dat"><summary>Daten & Sicherung</summary><p class="mu">Die Daten liegen nur auf diesem Gerät. Sichern Sie regelmäßig per Export (Datei) und legen Sie die Datei z. B. in Ihrer Cloud ab.</p>
   <div class="grid"><div><label>Adresse (für PDFs)</label><input id="adr" value="${esc(cfg.address||'')}"></div></div>
   <div class="row w" style="margin-top:8px"><button class="b s" data-act="savecid">Adresse speichern</button><button class="b" data-act="exp">Export (Datei)</button><button class="b s" data-act="imp">Import (Datei)</button></div></details>`;
@@ -405,6 +405,7 @@ document.addEventListener('click',async ev=>{
   else if(k==='ddel'){costs[year]=costs[year].filter(x=>x.id!==draft.id);draft=null;await saveCosts(year);render()}
   else if(k==='savem3'){cfg.mainM3=cfg.mainM3||{};cfg.mainM3[year]=+$('#m3').value||0;await saveCfg();busy='Gespeichert.';render()}
   else if(k==='pick')pickBelege();
+  else if(k==='gozl'){openSec.zl=true;tab='st';render();window.scrollTo(0,0)}
   else if(k==='rgf'){rgF=a.dataset.f;render()}
   else if(k==='ext')odExtract(+a.dataset.i);
   else if(k==='exp'){save('nebenkosten-daten.json',new Blob([JSON.stringify(store)],{type:'application/json'}))}
