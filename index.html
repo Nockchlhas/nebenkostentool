@@ -245,98 +245,105 @@ async function save(name,blob){
   render();
 }
 const dmy=s=>String(s||'').split('-').reverse().join('.');
-function PB(){
-  const {jsPDF}=window.jspdf,d=new jsPDF({unit:'mm',format:'a4'});let y=20;
-  const need=h=>{if(y+h>282){d.addPage();y=20}};
-  const api={
-    title(t,sub){d.setFont('helvetica','bold');d.setFontSize(16);d.text(t,15,y);y+=7;d.setFont('helvetica','normal');d.setFontSize(10);for(const s of sub){for(const l of d.splitTextToSize(s,180)){d.text(l,15,y);y+=5}}y+=3},
-    sec(t){need(16);y+=3;d.setFont('helvetica','bold');d.setFontSize(11);d.text(t,15,y);y+=2;d.setDrawColor(120);d.line(15,y,195,y);y+=5;d.setFontSize(9.5);d.setFont('helvetica','normal')},
-    row(cells,o={}){ // cells: [text,x,align,wrapWidth]
-      d.setFont('helvetica',o.b?'bold':'normal');d.setFontSize(o.s||9.5);
-      const lines=cells.map(c=>c[3]?d.splitTextToSize(String(c[0]),c[3]):[String(c[0])]);const n=Math.max(...lines.map(l=>l.length));
-      need(n*4.6+1.5);
-      cells.forEach((c,i)=>lines[i].forEach((l,j)=>d.text(l,c[1],y+j*4.6,{align:c[2]||'left'})));
-      y+=n*4.6+1.5;
-    },
-    rule(){d.setDrawColor(150);d.line(15,y-3,195,y-3)},
+const MN=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
+const f0=n=>Math.abs(+n||0)<0.005?'':f2(n);
+function PB(land){
+  const {jsPDF}=window.jspdf,d=new jsPDF({unit:'mm',format:'a4',orientation:land?'l':'p'});
+  const W=land?297:210,H=land?210:297,L=15,R=W-15,TEAL=[28,82,98],SOFT=[232,240,243],GR=[245,245,245];
+  let y=0;
+  const need=h=>{if(y+h>H-14){d.addPage();y=18}};
+  const fill=(c,h,x0=L,x1=R)=>{d.setFillColor(...c);d.rect(x0,y-3.6,x1-x0,h,'F')};
+  const api={W,L,R,
+    band(t,sub){d.setFillColor(...TEAL);d.rect(0,0,W,24,'F');d.setTextColor(255);d.setFont('helvetica','bold');d.setFontSize(15);d.text(t,L,11);d.setFont('helvetica','normal');d.setFontSize(9);d.text(sub[0]||'',L,18);d.setTextColor(0);y=31;
+      d.setFontSize(9);d.setTextColor(90);for(const s of sub.slice(1)){d.text(s,L,y);y+=4.5}d.setTextColor(0);y+=2},
+    kpis(a){const n=a.length,g=4,w=(R-L-g*(n-1))/n;a.forEach((k,i)=>{const x=L+i*(w+g);d.setFillColor(...SOFT);d.roundedRect(x,y-4,w,17,2,2,'F');d.setFont('helvetica','normal');d.setFontSize(8);d.setTextColor(90);d.text(k[0],x+3,y+1);d.setFont('helvetica','bold');d.setFontSize(12);d.setTextColor(...(k[2]||[0,0,0]));d.text(k[1],x+3,y+9);d.setTextColor(0)});y+=20},
+    sec(t){need(18);y+=4;d.setFillColor(...TEAL);d.rect(L,y-4,1.6,5.5,'F');d.setFont('helvetica','bold');d.setFontSize(10.5);d.text(t,L+4,y);y+=6;d.setFont('helvetica','normal');d.setFontSize(9)},
+    head(cells){need(8);fill(TEAL,5.6);d.setTextColor(255);d.setFont('helvetica','bold');d.setFontSize(8.5);cells.forEach(c=>d.text(String(c[0]),c[2]==='right'?c[1]-1.5:c[1],y,{align:c[2]||'left'}));d.setTextColor(0);y+=5.6},
+    row(cells,o={}){d.setFont('helvetica',o.b?'bold':'normal');d.setFontSize(o.s||9);
+      const lines=cells.map(c=>c[3]?d.splitTextToSize(String(c[0]),c[3]):[String(c[0])]),n=Math.max(...lines.map(l=>l.length)),h=n*4.2+1.4;
+      need(h);if(o.fill)fill(o.fill,h);
+      cells.forEach((c,i)=>lines[i].forEach((l,j)=>d.text(l,c[1],y+j*4.2,{align:c[2]||'left'})));y+=h},
     gap(n=2){y+=n},
-    para(t,s=9){d.setFont('helvetica','normal');d.setFontSize(s);for(const l of d.splitTextToSize(t,180)){need(5);d.text(l,15,y);y+=4.5}},
-    out(){const n=d.getNumberOfPages();for(let i=1;i<=n;i++){d.setPage(i);d.setFontSize(8);d.setTextColor(120);d.text('Seite '+i+' von '+n,195,291,{align:'right'});d.setTextColor(0)}return d.output('blob')}
+    para(t,s=8.5){d.setFont('helvetica','normal');d.setFontSize(s);d.setTextColor(80);for(const l of d.splitTextToSize(t,R-L)){need(5);d.text(l,L,y);y+=4.2}d.setTextColor(0)},
+    out(){const n=d.getNumberOfPages();for(let i=1;i<=n;i++){d.setPage(i);d.setFontSize(8);d.setTextColor(120);d.text('Seite '+i+' von '+n,R,H-7,{align:'right'});d.setTextColor(0)}return d.output('blob')}
   };return api;
 }
-const artItems=(k)=>(costs[year]||[]).filter(i=>i.art===k).slice().sort((a,b)=>(a.date||'')<(b.date||'')?-1:1);
-function pdfPositionen(p,keys,C){
-  p.sec('Einzelne Kosten (Rechnungen / Zahlungen im Jahr '+year+')');
-  let tot=0;
+const artItems=k=>(costs[year]||[]).filter(i=>i.art===k).slice().sort((a,b)=>(a.date||'')<(b.date||'')?-1:1);
+const posName=l=>String(l||'').replace(/\s+(Q[1-4]|Anpassung)$/,'').replace(/\s*\(.*\)$/,'');
+function pdfMatrix(p,keys,share,shareLabel){
+  const x0=p.L+60,cw=(p.R-22-x0)/12,X=i=>x0+cw*(i+1)-1.5,XS=p.R;
+  p.head([['Kostenart / Position',p.L+2],...MN.map((m,i)=>[m,X(i),'right']),['Summe',XS,'right']]);
+  const tm=Array(12).fill(0);let tot=0,z=0;
   for(const k of keys){const it=artItems(k);if(!it.length)continue;
-    const sum=r2(it.reduce((s,i)=>s+(+i.amount||0),0));tot+=sum;
-    p.row([[ARTS[k][0],15,'left',120],[pe(sum),195,'right']],{b:true});
-    for(const i of it)p.row([[dmy(i.date),20],[i.label||'',40,'left',115],[f2(i.amount),195,'right']],{s:9});
-    p.gap(1);
+    const pos={};for(const i of it){const n=posName(i.label),m=+(i.date||'').slice(5,7)-1;(pos[n]=pos[n]||Array(12).fill(0))[m>=0&&m<12?m:0]+=+i.amount||0}
+    const am=Array(12).fill(0);for(const v of Object.values(pos))v.forEach((x,i)=>am[i]+=x);
+    const as=am.reduce((a,b)=>a+b,0);
+    p.row([[ARTS[k][0],p.L+2,'left',58],...am.map((v,i)=>[f0(v),X(i),'right']),[f2(as),XS,'right']],{b:true,s:7.5,fill:SOFT_});
+    for(const [n,v] of Object.entries(pos)){const s=v.reduce((a,b)=>a+b,0);p.row([[n,p.L+6,'left',54],...v.map((x,i)=>[f0(x),X(i),'right']),[f2(s),XS,'right']],{s:7.5,fill:(z++%2?GR_:null)})}
+    am.forEach((v,i)=>tm[i]+=v);tot+=as;
   }
-  p.rule();p.row([['Summe Kosten gesamt (WEG)',15],[pe(tot),195,'right']],{b:true});
-  return r2(tot);
-}
-function monthTable(p,share,label){
-  const M=Array(12).fill(0);for(const i of costs[year]||[]){const m=+(i.date||'').slice(5,7);if(m>=1&&m<=12)M[m-1]+=+i.amount||0}
-  const N=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
-  p.sec('Zahlungen nach Monat (Abflussprinzip)');
-  p.row([['Monat',15],['WEG gesamt',120,'right'],[label,195,'right']],{b:true});
-  M.forEach((v,i)=>p.row([[N[i],15],[f2(v),120,'right'],[f2(v*share),195,'right']],{s:9}));
-  const t=M.reduce((a,b)=>a+b,0);p.rule();p.row([['Summe',15],[f2(t),120,'right'],[f2(t*share),195,'right']],{b:true});
+  p.gap(1);p.row([['Summe WEG gesamt',p.L+2],...tm.map((v,i)=>[f0(v),X(i),'right']),[f2(tot),XS,'right']],{b:true,s:7.5,fill:[205,222,228]});
+  if(share!=null)p.row([[shareLabel,p.L+2,'left',58],...tm.map((v,i)=>[f0(v*share),X(i),'right']),[f2(tot*share),XS,'right']],{b:true,s:7.5});
+  return tot;
 }
 function pdfOwner(o){
-  const C=calc(year),O=ownerCalc(o,year,C),p=PB(),keys=Object.keys(ARTS);
-  p.title('Nebenkostenabrechnung '+year+' – Eigentümer '+cfg.owners[o].name,[(cfg.address||''),'Abrechnungszeitraum 01.01.'+year+' – 31.12.'+year,'Wohnungen: '+O.us.map(u=>u.id).join(', ')+' ('+f2(O.us.reduce((s,u)=>s+(+u.area),0))+' m² von '+f2(C.A)+' m² Gesamtfläche)']);
-  pdfPositionen(p,keys,C);
-  p.sec('Verteilung auf den Eigentümer (Schlüssel: Wohnfläche)');
-  p.row([['Kostenart',15],['Gesamt WEG',100,'right'],['Schlüssel',150,'right'],['Anteil',195,'right']],{b:true});
-  for(const r of O.rows)p.row([[r.n,15,'left',62],[pe(r.tot),100,'right'],[f2(O.share*100)+' % Fläche',150,'right'],[pe(r.v),195,'right']],{s:9});
-  p.rule();p.row([['Summe Kostenanteil',15],[pe(O.sum),195,'right']],{b:true});
+  const C=calc(year),O=ownerCalc(o,year,C),p=PB(true),keys=Object.keys(ARTS),W=p.W,R=p.R;
+  p.band('Nebenkostenabrechnung '+year+' – Eigentümer '+cfg.owners[o].name,[(cfg.address||'')+' · Abrechnungszeitraum 01.01.'+year+' – 31.12.'+year,'Wohnungen '+O.us.map(u=>u.id).join(', ')+' · '+f2(O.us.reduce((s,u)=>s+(+u.area),0))+' m² von '+f2(C.A)+' m² ('+f2(O.share*100)+' %)']);
+  p.kpis([['Gesamtkosten WEG',pe(C.T&&Object.values(C.T).reduce((a,b)=>a+b,0))],['Ihr Kostenanteil',pe(O.sum)],['Vorauszahlungen ('+pe(O.vzm)+' × 12)',pe(O.vz)],[O.diff>0?'Nachzahlung':'Guthaben',pe(Math.abs(O.diff)),O.diff>0?[170,40,40]:[30,120,60]]]);
+  p.sec('Kosten nach Monat und Position (Zahlungen im Jahr '+year+')');
+  pdfMatrix(p,keys,O.share,'Ihr Anteil ('+f2(O.share*100)+' %)');
+  p.gap(3);p.para('Kosten werden nach Zahlung im Abrechnungsjahr erfasst (Abflussprinzip). Verteilung nach Wohnfläche.'+(C.mode==='verbrauch'?' Wasser nach Zählern ('+f2(C.price)+' EUR/m³), Gemeinschaftszähler und Differenz nach Fläche.':' Wasser nach Fläche (Zähler noch nicht aktiv).'));
+  // Seite 2
+  p.sec('Verteilung je Kostenart');
+  p.head([['Kostenart',p.L+2],['Gesamt WEG',150,'right'],['Schlüssel',200,'right'],['Ihr Anteil',R,'right']]);
+  O.rows.forEach((r,i)=>p.row([[r.n,p.L+2],[pe(r.tot),150,'right'],[f2(O.share*100)+' % Wohnfläche',200,'right'],[pe(r.v),R,'right']],{fill:i%2?GR_:null}));
+  p.row([['Summe Kostenanteil',p.L+2],[pe(O.sum),R,'right']],{b:true,fill:[205,222,228]});
   p.sec('Aufteilung auf die Wohnungen');
-  p.row([['Wohnung',15],['Fläche',90,'right'],['Anteil %',120,'right'],['Wasser m³',150,'right'],['Kostenanteil',195,'right']],{b:true});
-  for(const u of O.us){const b=ownerUnitSum(u,C);p.row([['Whg '+u.id+(u.name&&u.owner==='J'?' ('+u.name+')':''),15,'left',70],[f2(u.area)+' m²',90,'right'],[f2(C.U[u.id].sh*100),120,'right'],[C.U[u.id].cons!=null?f2(C.U[u.id].cons):'–',150,'right'],[pe(b),195,'right']],{s:9})}
-  p.sec('Abrechnung');
-  p.row([['Summe Kostenanteil '+year,15],[pe(O.sum),195,'right']]);
-  p.row([['abzüglich Vorauszahlungen ('+pe(O.vzm)+' × 12)',15],[pe(O.vz),195,'right']]);
-  p.rule();p.row([[O.diff>0?'Nachzahlung':'Guthaben',15],[pe(Math.abs(O.diff)),195,'right']],{b:true});
-  const F=forecast(year+1),fs=r2(F.total*O.share),pm=r2(fs/12),ra=r2(pm*1.02);
-  p.sec('Vorauszahlung für '+(year+1)+' (Prognose)');
-  p.row([['Prognose Gesamtkosten WEG '+(year+1),15],[pe(F.total),195,'right']]);
-  p.row([['Anteil '+cfg.owners[o].name+' ('+f2(O.share*100)+' %) – zu zahlende Betriebskosten/Jahr',15],[pe(fs),195,'right']]);
-  p.row([['pro Monat',15],[pe(pm),195,'right']]);
-  p.row([['pro Monat inkl. 2 % Ausfallwagnis',15],[pe(ra),195,'right']],{b:true});
-  p.row([['aktuelle Vorauszahlung pro Monat',15],[pe(O.vzm),195,'right']]);
-  p.row([['Differenz zur Empfehlung (inkl. Ausfallwagnis)',15],[(ra-O.vzm>=0?'+ ':'– ')+pe(Math.abs(ra-O.vzm)),195,'right']]);
-  monthTable(p,O.share,'Anteil '+cfg.owners[o].name);
-  p.gap(3);p.para('Wasser: '+(C.mode==='verbrauch'?'verbrauchsabhängig nach Zählern ('+f2(C.price)+' EUR/m³), Gemeinschaftszähler und Differenz nach Fläche.':'nach Fläche (Zähler noch nicht aktiv).')+' Kosten werden nach Zahlungseingang im Jahr erfasst (Abflussprinzip).');
+  p.head([['Wohnung',p.L+2],['Fläche',150,'right'],['Anteil %',185,'right'],['Wasser m³',220,'right'],['Kostenanteil',R,'right']]);
+  O.us.forEach((u,i)=>p.row([['Whg '+u.id+(u.name&&u.owner==='J'?' ('+u.name+')':''),p.L+2],[f2(u.area)+' m²',150,'right'],[f2(C.U[u.id].sh*100),185,'right'],[C.U[u.id].cons!=null?f2(C.U[u.id].cons):'–',220,'right'],[pe(ownerUnitSum(u,C)),R,'right']],{fill:i%2?GR_:null}));
+  const F=forecast(year+1);
+  p.sec('Vorauszahlung '+(year+1)+' – Empfehlung (Prognose '+pe(F.total)+')');
+  p.head([['',p.L+2],['Fläche m²',100,'right'],['Anteil %',125,'right'],['Betriebskosten/Jahr',165,'right'],['pro Monat',195,'right'],['+ 2 % Ausfallwagnis',230,'right'],['aktuelle Zahlung',R,'right']]);
+  const line=(n,a,sh,vz,b)=>{const j=r2(F.total*sh);p.row([[n,p.L+2],[f2(a),100,'right'],[f2(sh*100),125,'right'],[f2(j),165,'right'],[f2(j/12),195,'right'],[f2(j/12*1.02),230,'right'],[vz==null?'':f2(vz),R,'right']],{b})};
+  line('Gesamt',C.A,1,null,true);
+  for(const oo of ['J','B']){const OO=ownerCalc(oo,year,C),a=OO.us.reduce((s,u)=>s+(+u.area),0);line('Anteil '+cfg.owners[oo].name,a,OO.share,OO.vzm,oo===o)}
+  p.gap(2);p.para('Empfehlung = Prognose × Flächenanteil ÷ 12, zuzüglich 2 % Ausfallwagnis. Prognose: Kosten '+year+' plus Preissteigerung, mit festen Werten aus den Einstellungen.');
   save('Eigentuemer_'+cfg.owners[o].name+'_'+year+'.pdf',p.out());
 }
+const GR_=[245,245,245];
 function ownerUnitSum(u,C){return r2(Object.keys(ARTS).reduce((s,k)=>s+(C.U[u.id].a[k]||0),0))}
 function pdfUnit(id){
-  const u=cfg.units.find(x=>x.id===id),C=calc(year),b=unitBill(u,year,C),p=PB();
+  const u=cfg.units.find(x=>x.id===id),C=calc(year),b=unitBill(u,year,C),p=PB(false),R=p.R;
   const who=u.owner==='J'&&u.name?u.name:'',mieter=u.kind==='abrechnung';
-  p.title((mieter?'Betriebskostenabrechnung ':'Kostenaufstellung ')+year,[(cfg.address||'')+' – Wohnung '+u.id+' ('+f2(u.area)+' m²)'+(who?' – '+who:''),'Abrechnungszeitraum 01.01.'+year+' – 31.12.'+year,'Nutzungszeitraum '+dmy(b.p.a.toISOString().slice(0,10))+' – '+dmy(b.p.b.toISOString().slice(0,10))+' ('+b.p.n+' von '+b.p.of+' Tagen)']);
-  const keys=b.rows.map(r=>r.k).filter(k=>ARTS[k]);
-  if(keys.length)pdfPositionen(p,keys,C);
+  p.band((mieter?'Betriebskostenabrechnung ':'Kostenaufstellung ')+year,[(cfg.address||'')+' · Wohnung '+u.id+' ('+f2(u.area)+' m²)'+(who?' · '+who:''),'Abrechnungszeitraum 01.01.'+year+' – 31.12.'+year,'Nutzungszeitraum '+dmy(b.p.a.toISOString().slice(0,10))+' – '+dmy(b.p.b.toISOString().slice(0,10))+' ('+b.p.n+' von '+b.p.of+' Tagen)']);
+  p.kpis(mieter?[['Betriebskosten',pe(b.sum)],['Vorauszahlungen',pe(b.vz)],[b.diff>0?'Nachzahlung':'Guthaben',pe(Math.abs(b.diff)),b.diff>0?[170,40,40]:[30,120,60]]]:[['Kostenanteil (intern)',pe(b.sum)]]);
   p.sec('Ihr Anteil (Schlüssel: Wohnfläche, tagesgenau)');
-  p.row([['Kostenart',15],['Gesamt WEG',100,'right'],['Schlüssel',150,'right'],['Ihr Anteil',195,'right']],{b:true});
-  for(const r of b.rows)p.row([[r.n,15,'left',62],[pe(r.tot),100,'right'],[r.key,150,'right'],[pe(r.v),195,'right']],{s:9});
-  p.rule();p.row([[mieter?'Gesamtsumme Betriebskosten':'Kostenanteil (intern)',15],[pe(b.sum),195,'right']],{b:true});
+  p.head([['Kostenart',p.L+2],['Gesamt WEG',112,'right'],['Schlüssel',155,'right'],['Ihr Anteil',R,'right']]);
+  b.rows.forEach((r,i)=>p.row([[r.n,p.L+2,'left',62],[pe(r.tot),112,'right'],[r.key,155,'right'],[pe(r.v),R,'right']],{fill:i%2?GR_:null}));
+  p.row([[mieter?'Gesamtsumme Betriebskosten':'Kostenanteil (intern)',p.L+2],[pe(b.sum),R,'right']],{b:true,fill:[205,222,228]});
   if(mieter){
-    p.row([['abzüglich Vorauszahlungen ('+b.months+' × '+pe(u.vz)+')',15],[pe(b.vz),195,'right']]);
-    p.rule();p.row([[b.diff>0?'Nachzahlung':'Guthaben',15],[pe(Math.abs(b.diff)),195,'right']],{b:true});
-    const F=forecast(year+1),fs=r2(F.total*C.U[u.id].sh),pm=r2(fs/12);
-    p.sec('Hinweis zur künftigen Vorauszahlung');
-    p.row([['Voraussichtliche Betriebskosten '+(year+1)+' (Prognose)',15],[pe(fs),195,'right']]);
-    p.row([['entspricht pro Monat',15],[pe(pm),195,'right']]);
-    p.row([['aktuelle Vorauszahlung pro Monat',15],[pe(u.vz),195,'right']]);
+    p.row([['abzüglich Vorauszahlungen ('+b.months+' × '+pe(u.vz)+')',p.L+2],[pe(b.vz),R,'right']]);
+    p.row([[b.diff>0?'Nachzahlung':'Guthaben',p.L+2],[pe(Math.abs(b.diff)),R,'right']],{b:true,fill:SOFT_});
+    const F=forecast(year+1),fs=r2(F.total*C.U[u.id].sh);
+    p.sec('Ausblick '+(year+1));
+    p.row([['Voraussichtliche Betriebskosten (Prognose, ganzes Jahr)',p.L+2],[pe(fs),R,'right']]);
+    p.row([['entspricht pro Monat',p.L+2],[pe(fs/12),R,'right']]);
+    p.row([['aktuelle Vorauszahlung pro Monat',p.L+2],[pe(u.vz),R,'right']]);
   }
-  if(C.U[u.id].cons!=null){p.sec('Wasserverbrauch');p.row([['Verbrauch Wohnung '+u.id+' ('+year+')',15],[f2(C.U[u.id].cons)+' m³',195,'right']]);p.row([['Preis je m³ (Wasser/Abwasser)',15],[pe(C.price),195,'right']])}
-  p.gap(3);
+  if(C.U[u.id].cons!=null){p.sec('Wasserverbrauch');p.row([['Verbrauch Wohnung '+u.id+' ('+year+')',p.L+2],[f2(C.U[u.id].cons)+' m³',R,'right']]);p.row([['Preis je m³ (Wasser/Abwasser)',p.L+2],[pe(C.price),R,'right']])}
+  p.gap(2);
   p.para(mieter?'Umlageschlüssel: Wohnfläche. Kosten werden nach Zahlung im Abrechnungsjahr erfasst (Abflussprinzip). Die Abrechnungsbelege können nach Terminabsprache eingesehen werden.'+(cfg.mieterNote?' '+cfg.mieterNote:''):'Interne Kostenaufstellung, keine Abrechnung gegenüber Mietern.');
+  const keys=b.rows.map(r=>r.k).filter(k=>ARTS[k]);
+  p.sec('Anlage: Gesamtkosten der WEG – einzelne Rechnungen');
+  p.head([['Datum',p.L+2],['Bezeichnung',p.L+26],['Betrag',R,'right']]);
+  let tot=0;
+  for(const k of keys){const it=artItems(k);if(!it.length)continue;const s=r2(it.reduce((a,i)=>a+(+i.amount||0),0));tot+=s;
+    p.row([[ARTS[k][0],p.L+2,'left',130],[pe(s),R,'right']],{b:true,fill:SOFT_});
+    it.forEach(i=>p.row([[dmy(i.date),p.L+6],[i.label||'',p.L+26,'left',120],[f2(i.amount),R,'right']],{s:8.5}))}
+  p.row([['Summe (umlagefähige Kosten)',p.L+2],[pe(tot),R,'right']],{b:true,fill:[205,222,228]});
   save((mieter?'Mieterabrechnung_':'Aufstellung_')+'Whg'+u.id+'_'+year+'.pdf',p.out());
 }
+const SOFT_=[232,240,243];
 
 /* ---------- Belege vom Gerät ---------- */
 function pickBelege(){let i=document.getElementById('belf');if(!i){i=document.createElement('input');i.type='file';i.id='belf';i.multiple=true;i.style.display='none';document.body.appendChild(i);i.addEventListener('change',()=>{od={files:[...i.files].map(f=>({name:f.name})),err:''};i.value='';render()})}i.click()}
