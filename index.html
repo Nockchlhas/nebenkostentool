@@ -230,14 +230,19 @@ function vZl(){
 }
 function mrow(m){return `<div class="grid" style="margin:6px 0"><div><label>${esc(m.t)} – Zählernummer</label><input data-meter="${esc(m.id)}" data-f="nr" value="${esc(m.nr)}"></div><div><label>aktiv ab</label><input type="date" data-meter="${esc(m.id)}" data-f="from" value="${esc(m.from)}"></div></div>`}
 function vAb(){
-  const C=calc(year);let h=`<div class="card"><h2>Abrechnung ${year}</h2><p class="mu">Wasserverteilung: ${C.mode==='verbrauch'?`nach Zähler (${f2(C.price)} €/m³, Keller ${f2(C.kell)} m³, Verlust ${f2(C.loss)} m³)`:'nach Fläche (keine Zählerwerte)'}</p></div>`;
-  for(const o of ['J','B']){
-    const O=ownerCalc(o,year,C);
-    h+=`<div class="card"><div class="row"><h2>${esc(cfg.owners[o].name)}</h2><button class="b" data-act="pdfo" data-o="${o}">PDF Eigentümer</button></div>
-    <div class="row mu"><span>Anteil ${eur(O.sum)} · Vorauszahlung ${eur(O.vz)}</span><b class="${O.diff>0?'bad':'ok'}">${O.diff>0?'Fehlbetrag':'Überschuss'} ${eur(Math.abs(O.diff))}</b></div>
-    <table>${O.us.map(u=>{const b=unitBill(u,year,C);return `<tr><td>Whg ${esc(u.id)}<div class="mu">${esc(u.name||'')} · ${f2(u.area)} m² · ${KIND[u.kind]||''}</div></td><td class="n">${eur(b.sum)}</td><td class="n"><button class="b s" data-act="pdfu" data-u="${esc(u.id)}">PDF</button></td></tr>`}).join('')}</table></div>`;
-  }
-  return h+`<div class="card mu">Hinweis: Mieterabrechnungen gelten für Wohnungen der Art „Mieter (Abrechnung)". Alle anderen erhalten eine interne Kostenaufstellung.</div>`;
+  const C=calc(year),miss=(costs[year]||[]).filter(i=>!i.beleg).length;
+  let h=`<div class="card"><div class="mu">Abrechnung ${year}</div><div class="big ${miss?'wa':'ok'}">${miss?'Entwurf':'Vollständig ✓'}</div>
+  <div class="mu">${miss?miss+' Beleg'+(miss>1?'e':'')+' fehlen noch · ':''}Wasser ${C.mode==='verbrauch'?'nach Zähler ('+f2(C.price)+' €/m³)':'nach Fläche'}</div></div>`;
+  h+=`<div class="card"><h2>Eigentümer</h2>`;
+  for(const o of ['J','B']){const O=ownerCalc(o,year,C);
+    h+=`<div class="inv" style="align-items:center"><div class="t"><b>${esc(cfg.owners[o].name)}</b><div class="mu">Anteil ${eur(O.sum)} · Einzahlung ${eur(O.vz)}</div><div class="${O.diff>0?'bad':'ok'}" style="font-size:13px">${O.diff>0?'Fehlbetrag':'Überschuss'} ${eur(Math.abs(O.diff))}</div></div><button class="b" data-act="pdfo" data-o="${o}">PDF</button></div>`}
+  h+=`</div>`;
+  const allU=cfg.units.map(u=>({u,b:unitBill(u,year,C)}));
+  const ten=allU.filter(x=>x.u.kind==='abrechnung');
+  if(ten.length){h+=`<div class="card"><h2>Mieter</h2>${ten.map(({u,b})=>`<div class="inv" style="align-items:center"><div class="t"><b>${esc(u.name||'Whg '+u.id)}</b><div class="mu">Whg ${esc(u.id)} · ${f2(u.area)} m² · Kosten ${eur(b.sum)} − Vorauszahlung ${eur(b.vz)}</div><div class="${b.diff>0?'bad':'ok'}" style="font-size:13px">${b.diff>0?'Nachzahlung':'Guthaben'} ${eur(Math.abs(b.diff))}</div></div><button class="b" data-act="pdfu" data-u="${esc(u.id)}">PDF</button></div>`).join('')}</div>`}
+  const oth=allU.filter(x=>x.u.kind!=='abrechnung');
+  if(oth.length)h+=`<details class="card" data-sec="ab_oth"><summary>Übrige Wohnungen – interne Aufstellung (${oth.length})</summary>${oth.map(({u,b})=>`<div class="inv" style="align-items:center"><div class="t"><b>Whg ${esc(u.id)}</b> <span class="mu">${esc(cfg.owners[u.owner].name)}${u.owner==='J'&&u.name?' · '+esc(u.name):''}</span><div class="mu">${f2(u.area)} m² · ${esc(KIND[u.kind]||'')} · Anteil ${eur(b.sum)}</div></div><button class="b s" data-act="pdfu" data-u="${esc(u.id)}">PDF</button></div>`).join('')}</details>`;
+  return h;
 }
 function vSt(){
   let h=`<h2 style="margin:12px 4px 0">Einstellungen</h2><details class="card" data-sec="own"><summary>Eigentümer & Vorauszahlungen</summary>`;
