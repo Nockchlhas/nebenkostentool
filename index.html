@@ -145,11 +145,11 @@ function forecast(y){
 /* ---------- Rendering ---------- */
 let openSec={};document.addEventListener('toggle',e=>{const t=e.target;if(t.dataset&&t.dataset.sec)openSec[t.dataset.sec]=t.open},true);
 function render(){
-  const nav=[['ov','Übersicht'],['rg','Rechnungen'],['ab','Abrechnung']];
+  const nav=[['ov','Übersicht'],['rg','Rechnungen'],['ab','Abrechnung'],['zl','Zähler']];
   $('#nav').innerHTML=nav.map(([k,t])=>`<button data-act="tab" data-k="${k}" class="${tab===k?'on':''}">${t}</button>`).join('');
   const el=$('#app');
   if(!cfg){el.innerHTML=`<div class="card"><h2>Noch keine Daten</h2><p class="mu">Importieren Sie die Startdaten (Datei startdaten.json) oder eine Sicherungsdatei.</p><div class="row w"><button class="b" data-act="imp">Datei importieren</button></div></div>`;return}
-  el.innerHTML=({ov:vOv,rg:vRg,ab:vAb,st:vSt})[tab]()+(busy?`<div class="msg">${esc(busy)}</div>`:'');
+  el.innerHTML=({ov:vOv,rg:vRg,ab:vAb,zl:()=>`<div class="card"><h2>Wasserzähler</h2>${vZl()}</div>`,st:vSt})[tab]()+(busy?`<div class="msg">${esc(busy)}</div>`:'');
   el.querySelectorAll('details[data-sec]').forEach(d=>{d.open=d.dataset.def?openSec[d.dataset.sec]!==false:!!openSec[d.dataset.sec]})
 }
 const BUF=()=>{const b=cfg.forecast&&cfg.forecast.buf;return (b===undefined||b===''||isNaN(+b)?2:+b)/100};
@@ -261,7 +261,7 @@ function vSt(){
   <div><label>Grundsteuer €/Jahr</label><input type="number" step="0.01" data-u="${esc(u.id)}" data-f="grundsteuer" value="${esc(u.grundsteuer||'')}"></div>
   <div><label>Nutzung von</label><input type="date" data-u="${esc(u.id)}" data-f="von" value="${esc(u.von||'')}"></div>
   <div><label>Nutzung bis</label><input type="date" data-u="${esc(u.id)}" data-f="bis" value="${esc(u.bis||'')}"></div></div></div>`;
-  h+=`</details><details class="card" data-sec="zl"><summary>Wasserzähler & Ablesungen</summary>${vZl()}</details><div class="card" style="position:sticky;bottom:70px"><button class="b" style="width:100%" data-act="savecfg">Einstellungen speichern</button></div>`;
+  h+=`</details><div class="card" style="position:sticky;bottom:70px"><button class="b" style="width:100%" data-act="savecfg">Einstellungen speichern</button></div>`;
   h+=`<details class="card" data-sec="dat"><summary>Daten & Sicherung</summary><p class="mu">Die Daten liegen nur auf diesem Gerät. Sichern Sie regelmäßig per Export (Datei) und legen Sie die Datei z. B. in Ihrer Cloud ab.</p>
   <div class="grid"><div><label>Adresse (für PDFs)</label><input id="adr" value="${esc(cfg.address||'')}"></div></div>
   <div class="row w" style="margin-top:8px"><button class="b s" data-act="savecid">Adresse speichern</button><button class="b" data-act="exp">Export (Datei)</button><button class="b s" data-act="imp">Import (Datei)</button></div></details>`;
@@ -405,7 +405,7 @@ document.addEventListener('click',async ev=>{
   else if(k==='ddel'){costs[year]=costs[year].filter(x=>x.id!==draft.id);draft=null;await saveCosts(year);render()}
   else if(k==='savem3'){cfg.mainM3=cfg.mainM3||{};cfg.mainM3[year]=+$('#m3').value||0;await saveCfg();busy='Gespeichert.';render()}
   else if(k==='pick')pickBelege();
-  else if(k==='gozl'){openSec.zl=true;tab='st';render();window.scrollTo(0,0)}
+  else if(k==='gozl'){tab='zl';render();window.scrollTo(0,0)}
   else if(k==='rgf'){rgF=a.dataset.f;render()}
   else if(k==='ext')odExtract(+a.dataset.i);
   else if(k==='exp'){save('nebenkosten-daten.json',new Blob([JSON.stringify(store)],{type:'application/json'}))}
