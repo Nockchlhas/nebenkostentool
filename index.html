@@ -176,7 +176,7 @@ function vOv(){
   h+=`<details style="margin-top:10px"><summary class="mu">Rechenweg</summary>
   <div class="row"><span>Erwartete Kosten ${year+1} (Basis ${F.base}, +${cfg.forecast?.g??3} %)</span><b>${eur(F.total)}</b></div>
   <div class="row"><span>+ ${f2(BUF()*100)} % Puffer, geteilt durch 12</span><b>${eur(need)}</b></div>
-  <h3>Anteil am Überschuss ${year}</h3>${['J','B'].map(o=>`<div class="row"><span>${esc(cfg.owners[o].name)}</span><b>${Os[o].diff>0?'−':''}${eur(Math.abs(Os[o].diff))}</b></div>`).join('')}</details></div>`;
+</details></div>`;
   const todo=[];
   if(miss.length)todo.push(`${miss.length} Rechnung${miss.length>1?'en':''} ohne Beleg <a href="#" data-act="tab" data-k="rg">anzeigen</a>`);
   if(C.mode!=='verbrauch')todo.push('Wasser wird nach Fläche verteilt (noch keine Zählerwerte) <a href="#" data-act="gozl">Zähler öffnen</a>');
@@ -236,7 +236,7 @@ function vAb(){
   <div class="mu">${miss?miss+' Beleg'+(miss>1?'e':'')+' fehlen noch · ':''}Wasser ${C.mode==='verbrauch'?'nach Zähler ('+f2(C.price)+' €/m³)':'nach Fläche'}</div></div>`;
   h+=`<div class="card"><h2>Eigentümer</h2>`;
   for(const o of ['J','B']){const O=ownerCalc(o,year,C);
-    h+=`<div class="inv" style="align-items:center"><div class="t"><b>${esc(cfg.owners[o].name)}</b><div class="mu">Anteil ${eur(O.sum)} · Einzahlung ${eur(O.vz)}</div><div class="${O.diff>0?'bad':'ok'}" style="font-size:13px">${O.diff>0?'Fehlbetrag':'Überschuss'} ${eur(Math.abs(O.diff))}</div></div><button class="b" data-act="pdfo" data-o="${o}">PDF</button></div>`}
+    h+=`<div class="inv" style="align-items:center"><div class="t"><b>${esc(cfg.owners[o].name)}</b><div class="mu">Anteil ${eur(O.sum)} · Einzahlung ${eur(O.vz)}</div></div><button class="b" data-act="pdfo" data-o="${o}">PDF</button></div>`}
   h+=`</div>`;
   const allU=cfg.units.map(u=>({u,b:unitBill(u,year,C)}));
   const ten=allU.filter(x=>x.u.kind==='abrechnung');
@@ -326,7 +326,7 @@ function pdfMatrix(p,keys,share,shareLabel){
 function pdfOwner(o){
   const C=calc(year),O=ownerCalc(o,year,C),p=PB(true),keys=Object.keys(ARTS),W=p.W,R=p.R;
   p.band('Nebenkostenabrechnung '+year+' – Eigentümer '+cfg.owners[o].name,[(cfg.address||'')+' · Abrechnungszeitraum 01.01.'+year+' – 31.12.'+year,'Wohnungen '+O.us.map(u=>u.id).join(', ')+' · '+f2(O.us.reduce((s,u)=>s+(+u.area),0))+' m² von '+f2(C.A)+' m² ('+f2(O.share*100)+' %)']);
-  p.kpis([['Gesamtkosten WEG',pe(C.T&&Object.values(C.T).reduce((a,b)=>a+b,0))],['Ihr Kostenanteil',pe(O.sum)],['Einzahlungen auf das Gemeinschaftskonto ('+pe(O.vzm)+' × 12)',pe(O.vz)],[O.diff>0?'Fehlbetrag (gem. Konto)':'Überschuss (gem. Konto)',pe(Math.abs(O.diff)),O.diff>0?[170,40,40]:[30,120,60]]]);
+  p.kpis([['Gesamtkosten WEG',pe(C.T&&Object.values(C.T).reduce((a,b)=>a+b,0))],['Ihr Kostenanteil',pe(O.sum)],['Vorauszahlungen ('+pe(O.vzm)+' × 12)',pe(O.vz)]]);
   p.sec('Kosten nach Monat und Position (Zahlungen im Jahr '+year+')');
   pdfMatrix(p,keys,O.share,'Ihr Anteil ('+f2(O.share*100)+' %)');
   p.gap(3);p.para('Kosten werden nach Zahlung im Abrechnungsjahr erfasst (Abflussprinzip). Verteilung nach Wohnfläche.'+(C.mode==='verbrauch'?' Wasser nach Zählern ('+f2(C.price)+' EUR/m³), Gemeinschaftszähler und Differenz nach Fläche.':' Wasser nach Fläche (Zähler noch nicht aktiv).'));
