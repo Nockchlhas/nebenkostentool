@@ -203,7 +203,7 @@ function vRg(){
   }
   if(!items.length)h+='<div class="card mu">Keine Rechnungen'+(rgF==='miss'?' ohne Beleg ✓':'')+'.</div>';
   h+=`<details class="card" data-sec="bel"><summary>Belege zuordnen (Dateien wählen)</summary><div class="row w"><button class="b s" data-act="pick">Belegdateien wählen</button><span class="mu">Wählen Sie mehrere Dateien auf einmal (z. B. den ganzen Jahresordner). Dateien mit dem Namen einer erfassten Rechnung werden automatisch zugeordnet und bleiben nur auf diesem Gerät.</span></div>`;
-  if(od.files)h+=od.files.map((f,i)=>{const linked=items.filter(x=>bset.has(bkey(x.id))&&x.beleg===f.name);return `<div style="border-top:1px solid var(--bd);padding:8px 0"><div style="word-break:break-all">${esc(f.name)}</div><div class="mu">${linked.length?'<span class="ok">zugeordnet: '+linked.map(x=>esc(x.label)).join(', ')+'</span>':'noch keiner Rechnung zugeordnet'}</div><div class="grid" style="margin-top:6px"><select data-assign="${i}"><option value="">Rechnung zuordnen …</option>${items.map(x=>`<option value="${esc(x.id)}">${esc(dmy(x.date).slice(0,5))} · ${esc(x.label)} · ${f2(x.amount)} €</option>`).join('')}</select><button class="b s" data-act="ext" data-i="${i}">Als neue Rechnung</button></div></div>`}).join('');
+  if(od.files)h+=od.files.map((f,i)=>{const linked=items.filter(x=>bset.has(bkey(x.id))&&x.beleg===f.name);return `<div style="border-top:1px solid var(--bd);padding:8px 0"><div style="word-break:break-all">${esc(f.name)}</div><div class="mu">${linked.length?'<span class="ok">zugeordnet: '+linked.map(x=>esc(x.label)).join(', ')+'</span>':'noch keiner Rechnung zugeordnet'}</div><details class="sub" data-sec="as_${i}"><summary><span>Rechnungen zuordnen (eine oder mehrere)</span></summary><div style="max-height:260px;overflow:auto">${items.map(x=>`<label style="display:flex;gap:8px;align-items:flex-start;padding:5px 0;font-size:14px"><input type="checkbox" style="width:auto;margin-top:3px" data-ck="${i}" value="${esc(x.id)}" ${x.beleg===f.name&&bset.has(bkey(x.id))?'checked':''}><span>${esc(dmy(x.date).slice(0,5))} · ${esc(x.label)} · ${f2(x.amount)} €</span></label>`).join('')}</div><div class="row w" style="margin-top:6px;justify-content:flex-start"><button class="b" data-act="assignm" data-i="${i}">Zuordnen</button><button class="b s" data-act="ext" data-i="${i}">Als neue Rechnung</button></div></details></div>`}).join('');
   return h+'</details>';
 }
 function formDraft(){
@@ -464,6 +464,10 @@ document.addEventListener('click',async ev=>{
   else if(k==='attach'){let f=document.getElementById('attf');if(!f){f=document.createElement('input');f.type='file';f.id='attf';f.accept='application/pdf,image/*';f.style.display='none';document.body.appendChild(f);f.addEventListener('change',()=>{if(f.files[0])attachFile(f.files[0]);f.value=''})}f.click()}
   else if(k==='vform'){syncDraft();if(draft._file)openBlob(draft._file,draft.beleg);else openBeleg(bkey(draft.id),draft.beleg)}
   else if(k==='view'){const i=costs[year].find(x=>x.id===a.dataset.id);openBeleg(bkey(a.dataset.id),i&&i.beleg)}
+  else if(k==='assignm'){const f=od.files[+a.dataset.i],ids=[...document.querySelectorAll('[data-ck="'+a.dataset.i+'"]:checked')].map(x=>x.value);
+    if(!ids.length){busy='Bitte mindestens eine Rechnung ankreuzen.';render();return}
+    for(const id of ids){const it=costs[year].find(x=>x.id===id);if(it&&f.file){await bput(bkey(id),f.file);it.beleg=f.name;it.nb=false;it.why=''}}
+    await saveCosts(year);busy='„'+f.name+'“ zu '+ids.length+' Rechnung'+(ids.length>1?'en':'')+' zugeordnet.';render()}
   else if(k==='vclose'){$('#viewer').classList.remove('on');vBlob=null;$('#vb').innerHTML=''}
   else if(k==='vz'){vz=Math.max(0.6,Math.min(4,vz+(+a.dataset.d)*0.4));if(vBlob)renderViewer()}
   else if(k==='dsave'){
@@ -493,10 +497,6 @@ document.addEventListener('click',async ev=>{
 });
 document.addEventListener('change',async ev=>{
   const t=ev.target;
-  if(t.dataset&&t.dataset.assign!==undefined&&t.value){
-    const f=od.files[+t.dataset.assign],it=costs[year].find(x=>x.id===t.value);
-    if(f&&it&&f.file){await bput(bkey(it.id),f.file);it.beleg=f.name;it.nb=false;it.why='';await saveCosts(year);busy='„'+f.name+'“ zu „'+it.label+'“ zugeordnet.'}
-    render();return}
   if(t.id==='impf'&&t.files[0]){
     try{const j=JSON.parse(await t.files[0].text());if(!j['weg/config'])throw 0;for(const k of Object.keys(store))delete store[k];Object.assign(store,j);persist();await loadAll();busy='Importiert.'}catch(e){busy='Datei ungültig.'}
     t.value='';render()}
