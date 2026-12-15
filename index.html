@@ -35,11 +35,13 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .bar{height:10px;background:var(--bd);border-radius:6px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--ac)}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.grid label{font-size:12px;color:var(--mu);display:block}
 .tag{font-size:11px;padding:2px 7px;border-radius:99px;border:1px solid var(--bd);color:var(--mu)}
+details.card>summary{font-weight:600;font-size:16px;cursor:pointer;list-style:none;display:flex;justify-content:space-between}details.card>summary::after{content:"▾";color:var(--mu)}details.card[open]>summary{margin-bottom:10px}details .card{border:0;padding:0;margin:8px 0;background:none}
+.ib{border:0;background:none;font-size:22px;color:var(--mu);padding:4px 8px}.hero{font-size:30px;font-weight:700;line-height:1.1}.chip{display:inline-block;font-size:13px;padding:4px 10px;border-radius:99px;margin-top:6px}.chip.ok{background:rgba(26,127,75,.12)}.chip.wa{background:rgba(181,71,8,.12)}.chip.bad{background:rgba(180,35,24,.12)}
 .msg{padding:10px 12px;border-radius:10px;background:var(--bd);margin:8px 0;font-size:14px}
 </style>
 </head>
 <body>
-<header><h1>Nebenkosten WEG</h1><select id="year"></select></header>
+<header><h1>Nebenkosten WEG</h1><div class="row"><select id="year"></select><button class="ib" data-act="tab" data-k="st" aria-label="Einstellungen">⚙</button></div></header>
 <main id="app"><div class="card">Lade …</div></main>
 <nav id="nav"></nav>
 <script>
@@ -140,43 +142,51 @@ function forecast(y){
 }
 
 /* ---------- Rendering ---------- */
+let openSec={};document.addEventListener('toggle',e=>{const t=e.target;if(t.dataset&&t.dataset.sec)openSec[t.dataset.sec]=t.open},true);
 function render(){
-  const nav=[['ov','Übersicht'],['rg','Rechnungen'],['zl','Zähler'],['ab','Abrechnung'],['st','Einstellungen']];
+  const nav=[['ov','Übersicht'],['rg','Rechnungen'],['ab','Abrechnung']];
   $('#nav').innerHTML=nav.map(([k,t])=>`<button data-act="tab" data-k="${k}" class="${tab===k?'on':''}">${t}</button>`).join('');
   const el=$('#app');
   if(!cfg){el.innerHTML=`<div class="card"><h2>Noch keine Daten</h2><p class="mu">Importieren Sie die Startdaten (Datei startdaten.json) oder eine Sicherungsdatei.</p><div class="row w"><button class="b" data-act="imp">Datei importieren</button></div></div>`;return}
-  el.innerHTML=({ov:vOv,rg:vRg,zl:vZl,ab:vAb,st:vSt})[tab]()+(busy?`<div class="msg">${esc(busy)}</div>`:'');
+  el.innerHTML=({ov:vOv,rg:vRg,ab:vAb,st:vSt})[tab]()+(busy?`<div class="msg">${esc(busy)}</div>`:'');
+  el.querySelectorAll('details[data-sec]').forEach(d=>{if(openSec[d.dataset.sec])d.open=true})
 }
+const BUF=()=>{const b=cfg.forecast&&cfg.forecast.buf;return (b===undefined||b===''||isNaN(+b)?2:+b)/100};
 function vOv(){
-  const C=calc(year),F=forecast(year+1);let h='';
-  const eT=cfg.units.length;
-  h+=`<div class="card"><div class="row"><div><div class="mu">Gesamtkosten ${year}</div><div class="big">${eur(Object.values(C.T).reduce((a,b)=>a+b,0))}</div></div><div class="mu">${eT} Einheiten · ${f2(C.A)} m²<br>Wasser: ${C.mode==='verbrauch'?'nach Zähler':'nach Fläche'}</div></div></div>`;
+  const C=calc(year),F=forecast(year+1),items=costs[year]||[];let h='';
+  const miss=items.filter(i=>!i.beleg&&(ARTS[i.art]||[])[1]!==undefined);
   for(const o of ['J','B']){
-    const O=ownerCalc(o,year,C),pct=O.vz?Math.min(100,O.sum/O.vz*100):0;
-    const fS=F.total*O.share,need=fS*1.1/12;
-    h+=`<div class="card"><h2>${esc(cfg.owners[o].name)}</h2>
+    const O=ownerCalc(o,year,C),fS=F.total*O.share,need=fS*(1+BUF())/12,d=r2(need-O.vzm);
+    let chip,cl;
+    if(Math.abs(d)<=O.vzm*0.03){chip='Vorauszahlung passt';cl='ok'}
+    else if(d>0){chip='Erhöhen um '+eur(d)+' pro Monat';cl='bad'}
+    else{chip='Reicht – könnte um '+eur(-d)+' sinken';cl='ok'}
+    h+=`<div class="card"><div class="mu">${esc(cfg.owners[o].name)} · Abrechnung ${year}</div>
+    <div class="hero ${O.diff>0?'bad':'ok'}">${O.diff>0?'Nachzahlung':'Guthaben'} ${eur(Math.abs(O.diff))}</div>
+    <div style="margin-top:10px" class="mu">Empfohlene Vorauszahlung ${year+1}</div>
+    <div class="big">${eur(need)} <span class="mu" style="font-size:14px;font-weight:400">/ Monat (aktuell ${eur(O.vzm)})</span></div>
+    <span class="chip ${cl}">${chip}</span>
+    <details style="margin-top:10px"><summary class="mu">Rechenweg</summary>
     <div class="row"><span>Kostenanteil ${year}</span><b>${eur(O.sum)}</b></div>
-    <div class="row"><span>Vorauszahlungen (${eur(O.vzm)}/Monat)</span><b>${eur(O.vz)}</b></div>
-    <div class="bar"><i style="width:${pct}%"></i></div>
-    <div class="row"><span>${O.diff>0?'Nachzahlung':'Guthaben'}</span><b class="${O.diff>0?'bad':'ok'}">${eur(Math.abs(O.diff))}</b></div>
-    <h3>Prognose ${year+1}</h3>
-    <div class="row"><span>Erwartete Kosten (Basis ${F.base}, +${cfg.forecast?.g||3} %)</span><b>${eur(fS)}</b></div>
-    <div class="row"><span>Empfohlene Vorauszahlung inkl. 10 % Puffer</span><b>${eur(need)} / Monat</b></div>
-    <div class="row"><span>Aktuell</span><b class="${O.vzm>=need*0.97?'ok':'wa'}">${eur(O.vzm)} / Monat</b></div>
-    <div class="mu">Puffer aktuell: ${f2((O.vz/(fS||1)-1)*100)} % ${O.vz>=fS?'(ausreichend)':'(zu niedrig)'}</div></div>`;
+    <div class="row"><span>Vorauszahlungen ${year} (12 × ${eur(O.vzm)})</span><b>${eur(O.vz)}</b></div>
+    <div class="row"><span>Erwartete Kosten ${year+1}</span><b>${eur(fS)}</b></div>
+    <div class="row"><span>+ ${f2(BUF()*100)} % Puffer, geteilt durch 12</span><b>${eur(need)}</b></div></details></div>`;
   }
-  h+=`<div class="card"><h3>Prognose je Kostenart ${year+1}</h3><table>${Object.entries(F.P).filter(([k,v])=>v).map(([k,v])=>`<tr><td>${esc(ARTS[k][0])}</td><td class="n">${eur(v)}</td></tr>`).join('')}</table><p class="mu">Basis: Vorjahreswerte mit Preissteigerung; Abweichungen unter Einstellungen → Prognose.</p></div>`;
+  const todo=[];
+  if(miss.length)todo.push(`${miss.length} Rechnung${miss.length>1?'en':''} ohne Beleg <a href="#" data-act="tab" data-k="rg">anzeigen</a>`);
+  if(C.mode!=='verbrauch')todo.push('Wasser wird nach Fläche verteilt (noch keine Zählerwerte)');
+  h+=`<div class="card"><h3 style="margin-top:0">Offen</h3>${todo.length?todo.map(t=>`<div class="row" style="margin:4px 0"><span>• ${t}</span></div>`).join(''):'<span class="ok">Alles vollständig ✓</span>'}<div class="mu" style="margin-top:6px">Gesamtkosten ${year}: ${eur(Object.values(C.T).reduce((a,b)=>a+b,0))} · ${f2(C.A)} m²</div></div>`;
+  h+=`<details class="card"><summary>Prognose je Kostenart ${year+1}</summary><table>${Object.entries(F.P).filter(([k,v])=>v).map(([k,v])=>`<tr><td>${esc(ARTS[k][0])}</td><td class="n">${eur(v)}</td></tr>`).join('')}</table><p class="mu">Basis: Vorjahreswerte mit Preissteigerung; Änderungen unter ⚙ Einstellungen → Prognose.</p></details>`;
   return h;
 }
 function vRg(){
   const items=(costs[year]||[]).slice().sort((a,b)=>(a.date||'')<(b.date||'')?-1:1);
   let h=`<div class="card"><div class="row"><h2>Rechnungen ${year}</h2><button class="b" data-act="new">+ Neu</button></div>`;
   if(draft)h+=formDraft();
-  h+=`<table>${items.map(i=>`<tr><td>${esc(i.date||'')}<br><span class="tag">${esc(ARTS[i.art]?.[0]||i.art)}</span></td><td>${esc(i.label||'')}<div class="mu">${esc(i.beleg||'')}${i.hint?' · '+esc(i.hint):''}</div></td><td class="n">${eur(i.amount)}<br><a href="#" data-act="edit" data-id="${i.id}">ändern</a></td></tr>`).join('')||'<tr><td>Noch keine Rechnungen</td></tr>'}</table></div>`;
-  h+=`<div class="card"><h2>Wasser: Hauptzähler</h2><div class="grid"><div><label>Verbrauch ${year} lt. Versorger (m³)</label><input id="m3" type="number" step="0.01" value="${esc((cfg.mainM3||{})[year]||'')}"></div><div style="align-self:end"><button class="b s" data-act="savem3">Speichern</button></div></div><p class="mu">Ab Einbau der Zähler: Wasser/Abwasser (Verbrauch) und Niederschlag/Grundpreis getrennt erfassen.</p></div>`;
-  h+=`<div class="card"><h2>Belege vom Gerät</h2><div class="row w"><button class="b s" data-act="pick">Belegdateien wählen</button><span class="mu">Nur die Dateinamen werden gemerkt, die Dateien bleiben auf dem Gerät.</span></div>`;
+  h+=`<table>${items.map(i=>`<tr><td>${esc(i.date||'')}<br><span class="tag">${esc(ARTS[i.art]?.[0]||i.art)}</span></td><td>${esc(i.label||'')}<div class="mu">${i.beleg?esc(i.beleg):'<span class="wa">Beleg fehlt</span>'}${i.hint?' · '+esc(i.hint):''}</div></td><td class="n">${eur(i.amount)}<br><a href="#" data-act="edit" data-id="${i.id}">ändern</a></td></tr>`).join('')||'<tr><td>Noch keine Rechnungen</td></tr>'}</table></div>`;
+  h+=`<details class="card" data-sec="bel"><summary>Belege vom Gerät zuordnen</summary><div class="row w"><button class="b s" data-act="pick">Belegdateien wählen</button><span class="mu">Nur die Dateinamen werden gemerkt, die Dateien bleiben auf dem Gerät.</span></div>`;
   if(od.files)h+=`<table>${od.files.map((f,i)=>{const done=items.some(x=>x.beleg===f.name);return `<tr><td>${esc(f.name)}<div class="mu">${done?'<span class="ok">erfasst</span>':'noch nicht erfasst'}</div></td><td class="n"><button class="b s" data-act="ext" data-i="${i}">Erfassen</button></td></tr>`}).join('')}</table>`;
-  return h+'</div>';
+  return h+'</details>';
 }
 function formDraft(){
   const d=draft;
@@ -190,6 +200,7 @@ function formDraft(){
 }
 function vZl(){
   let h=`<div class="card"><h2>Zähler & Ablesungen</h2><p class="mu">Zähleruhren je Wohnung (Küche, Bad), ein Gemeinschaftszähler und der Hauptzähler. Funk-Auslesung folgt später; Ablesungen tragen die Quelle „manuell" oder „funk".</p></div>`;
+  h+=`<div class="card"><h2>Wasser: Hauptzähler</h2><div class="grid"><div><label>Verbrauch ${year} lt. Versorger (m³)</label><input id="m3" type="number" step="0.01" value="${esc((cfg.mainM3||{})[year]||'')}"></div><div style="align-self:end"><button class="b s" data-act="savem3">Speichern</button></div></div><p class="mu">Ab Einbau der Zähler: Wasser/Abwasser (Verbrauch) und Niederschlag/Grundpreis getrennt erfassen.</p></div>`;
   const mets=[{id:'haupt',t:'Hauptzähler (Versorger)',nr:cfg.haupt?.nr||'',from:cfg.haupt?.from||''},{id:'keller',t:'Gemeinschaftszähler (alle gemeinsam)',nr:cfg.keller?.nr||'',from:cfg.keller?.from||''}];
   h+=`<div class="card"><h3>Allgemein</h3>${mets.map(m=>mrow(m)).join('')}</div>`;
   for(const u of cfg.units){
@@ -215,13 +226,13 @@ function vAb(){
   return h+`<div class="card mu">Hinweis: Mieterabrechnungen gelten für Wohnungen der Art „Mieter (Abrechnung)". Alle anderen erhalten eine interne Kostenaufstellung.</div>`;
 }
 function vSt(){
-  let h=`<div class="card"><h2>Eigentümer & Vorauszahlungen</h2>`;
+  let h=`<h2 style="margin:12px 4px 0">Einstellungen</h2><details class="card" data-sec="own"><summary>Eigentümer & Vorauszahlungen</summary>`;
   for(const o of ['J','B'])h+=`<div class="grid" style="margin:6px 0"><div><label>Name</label><input data-o="${o}" data-f="name" value="${esc(cfg.owners[o].name)}"></div><div><label>Vorauszahlung €/Monat</label><input type="number" step="0.01" data-o="${o}" data-f="vz" value="${esc(cfg.owners[o].vz)}"></div></div>`;
-  h+=`</div><div class="card"><h2>Kostenarten</h2><p class="mu">Eigene Kostenarten anlegen. „Umlagefähig" = wird auf Mieter umgelegt. „Alt" = zählt auch vor dem Jahr, ab dem alle Arten gelten. Stichwörter (kommagetrennt) ordnen Dateinamen automatisch zu. Die drei Wasserarten sind fest.</p>
+  h+=`</details><details class="card" data-sec="art"><summary>Kostenarten</summary><p class="mu">Eigene Kostenarten anlegen. „Umlagefähig" = wird auf Mieter umgelegt. „Alt" = zählt auch vor dem Jahr, ab dem alle Arten gelten. Stichwörter (kommagetrennt) ordnen Dateinamen automatisch zu. Die drei Wasserarten sind fest.</p>
   <div class="grid"><div><label>Alle Arten gelten für Mieter ab Jahr (leer = immer)</label><input id="nj" type="number" value="${esc(cfg.nachtragJahr||'')}"></div><div><label>Hinweis auf Mieter-PDF</label><input id="mn" value="${esc(cfg.mieterNote||'')}"></div></div>
   ${cfg.arts.map((a,i)=>`<div style="border-top:1px solid var(--bd);padding-top:8px;margin-top:8px"><div class="grid"><div><label>Name${a.k in WATER?' (fest)':''}</label><input data-ai="${i}" data-f="n" value="${esc(a.n)}"></div><div><label>Stichwörter</label><input data-ai="${i}" data-f="kw" value="${esc(a.kw||'')}"></div></div><div class="row w" style="margin-top:4px"><label><input type="checkbox" style="width:auto" data-ai="${i}" data-f="u" ${a.u?'checked':''}> umlagefähig</label><label><input type="checkbox" style="width:auto" data-ai="${i}" data-f="old" ${a.old?'checked':''}> alt</label>${a.k in WATER?'':`<button class="b d" data-act="delart" data-i="${i}">Löschen</button>`}</div></div>`).join('')}
-  <div style="margin-top:8px"><button class="b s" data-act="addart">+ Kostenart</button></div></div><div class="card"><h2>Prognose</h2><div class="grid"><div><label>Preissteigerung %</label><input id="fg" type="number" step="0.1" value="${esc(cfg.forecast?.g??3)}"></div></div><h3>Feste Werte je Kostenart (leer = Vorjahr + Steigerung)</h3><div class="grid">${Object.entries(ARTS).filter(([k])=>k!=='wasser_var'&&k!=='wasser_fix').map(([k,v])=>`<div><label>${esc(v[0])} € / Jahr</label><input type="number" step="0.01" data-fov="${k}" value="${esc(cfg.forecast?.ov?.[k]??'')}"></div>`).join('')}</div></div>`;
-  h+=`<div class="card"><h2>Wohnungen</h2><p class="mu">Fläche gesamt: ${f2(totalArea())} m². Namen beim zweiten Eigentümer (B) bleiben leer.</p>`;
+  <div style="margin-top:8px"><button class="b s" data-act="addart">+ Kostenart</button></div></details><details class="card" data-sec="prog"><summary>Prognose & Puffer</summary><div class="grid"><div><label>Preissteigerung %</label><input id="fg" type="number" step="0.1" value="${esc(cfg.forecast?.g??3)}"></div><div><label>Puffer / Ausfallwagnis %</label><input id="fb" type="number" step="0.1" value="${esc(cfg.forecast?.buf??2)}"></div></div><h3>Feste Werte je Kostenart (leer = Vorjahr + Steigerung)</h3><div class="grid">${Object.entries(ARTS).filter(([k])=>k!=='wasser_var'&&k!=='wasser_fix').map(([k,v])=>`<div><label>${esc(v[0])} € / Jahr</label><input type="number" step="0.01" data-fov="${k}" value="${esc(cfg.forecast?.ov?.[k]??'')}"></div>`).join('')}</div></details>`;
+  h+=`<details class="card" data-sec="whg"><summary>Wohnungen & Mieter</summary><p class="mu">Fläche gesamt: ${f2(totalArea())} m². Namen beim zweiten Eigentümer (B) bleiben leer.</p>`;
   for(const u of cfg.units)h+=`<div style="border-top:1px solid var(--bd);padding-top:8px;margin-top:8px"><b>Wohnung ${esc(u.id)}</b><div class="grid">
   <div><label>Eigentümer</label><select data-u="${esc(u.id)}" data-f="owner"><option value="J" ${u.owner==='J'?'selected':''}>${esc(cfg.owners.J.name)}</option><option value="B" ${u.owner==='B'?'selected':''}>${esc(cfg.owners.B.name)}</option></select></div>
   <div><label>Fläche m²</label><input type="number" step="0.01" data-u="${esc(u.id)}" data-f="area" value="${esc(u.area)}"></div>
@@ -231,10 +242,10 @@ function vSt(){
   <div><label>Grundsteuer €/Jahr</label><input type="number" step="0.01" data-u="${esc(u.id)}" data-f="grundsteuer" value="${esc(u.grundsteuer||'')}"></div>
   <div><label>Nutzung von</label><input type="date" data-u="${esc(u.id)}" data-f="von" value="${esc(u.von||'')}"></div>
   <div><label>Nutzung bis</label><input type="date" data-u="${esc(u.id)}" data-f="bis" value="${esc(u.bis||'')}"></div></div></div>`;
-  h+=`</div><div class="card"><button class="b" data-act="savecfg">Alle Einstellungen speichern</button></div>`;
-  h+=`<div class="card"><h2>Daten & Sicherung</h2><p class="mu">Die Daten liegen nur auf diesem Gerät. Sichern Sie regelmäßig per Export (Datei) und legen Sie die Datei z. B. in Ihrer Cloud ab.</p>
+  h+=`</details><details class="card" data-sec="zl"><summary>Zähler & Ablesungen</summary>${vZl()}</details><div class="card" style="position:sticky;bottom:70px"><button class="b" style="width:100%" data-act="savecfg">Einstellungen speichern</button></div>`;
+  h+=`<details class="card" data-sec="dat"><summary>Daten & Sicherung</summary><p class="mu">Die Daten liegen nur auf diesem Gerät. Sichern Sie regelmäßig per Export (Datei) und legen Sie die Datei z. B. in Ihrer Cloud ab.</p>
   <div class="grid"><div><label>Adresse (für PDFs)</label><input id="adr" value="${esc(cfg.address||'')}"></div></div>
-  <div class="row w" style="margin-top:8px"><button class="b s" data-act="savecid">Adresse speichern</button><button class="b" data-act="exp">Export (Datei)</button><button class="b s" data-act="imp">Import (Datei)</button></div></div>`;
+  <div class="row w" style="margin-top:8px"><button class="b s" data-act="savecid">Adresse speichern</button><button class="b" data-act="exp">Export (Datei)</button><button class="b s" data-act="imp">Import (Datei)</button></div></details>`;
   return h;
 }
 
@@ -303,11 +314,11 @@ function pdfOwner(o){
   O.us.forEach((u,i)=>p.row([['Whg '+u.id+(u.name&&u.owner==='J'?' ('+u.name+')':''),p.L+2],[f2(u.area)+' m²',150,'right'],[f2(C.U[u.id].sh*100),185,'right'],[C.U[u.id].cons!=null?f2(C.U[u.id].cons):'–',220,'right'],[pe(ownerUnitSum(u,C)),R,'right']],{fill:i%2?GR_:null}));
   const F=forecast(year+1);
   p.sec('Vorauszahlung '+(year+1)+' – Empfehlung (Prognose '+pe(F.total)+')');
-  p.head([['',p.L+2],['Fläche m²',100,'right'],['Anteil %',125,'right'],['Betriebskosten/Jahr',165,'right'],['pro Monat',195,'right'],['+ 2 % Ausfallwagnis',230,'right'],['aktuelle Zahlung',R,'right']]);
-  const line=(n,a,sh,vz,b)=>{const j=r2(F.total*sh);p.row([[n,p.L+2],[f2(a),100,'right'],[f2(sh*100),125,'right'],[f2(j),165,'right'],[f2(j/12),195,'right'],[f2(j/12*1.02),230,'right'],[vz==null?'':f2(vz),R,'right']],{b})};
+  p.head([['',p.L+2],['Fläche m²',100,'right'],['Anteil %',125,'right'],['Betriebskosten/Jahr',165,'right'],['pro Monat',195,'right'],['+ '+f2(BUF()*100)+' % Puffer',230,'right'],['aktuelle Zahlung',R,'right']]);
+  const line=(n,a,sh,vz,b)=>{const j=r2(F.total*sh);p.row([[n,p.L+2],[f2(a),100,'right'],[f2(sh*100),125,'right'],[f2(j),165,'right'],[f2(j/12),195,'right'],[f2(j/12*(1+BUF())),230,'right'],[vz==null?'':f2(vz),R,'right']],{b})};
   line('Gesamt',C.A,1,null,true);
   for(const oo of ['J','B']){const OO=ownerCalc(oo,year,C),a=OO.us.reduce((s,u)=>s+(+u.area),0);line('Anteil '+cfg.owners[oo].name,a,OO.share,OO.vzm,oo===o)}
-  p.gap(2);p.para('Empfehlung = Prognose × Flächenanteil ÷ 12, zuzüglich 2 % Ausfallwagnis. Prognose: Kosten '+year+' plus Preissteigerung, mit festen Werten aus den Einstellungen.');
+  p.gap(2);p.para('Empfehlung = Prognose × Flächenanteil ÷ 12, zuzüglich Puffer (Einstellungen). Prognose: Kosten '+year+' plus Preissteigerung, mit festen Werten aus den Einstellungen.');
   save('Eigentuemer_'+cfg.owners[o].name+'_'+year+'.pdf',p.out());
 }
 const GR_=[245,245,245];
@@ -355,7 +366,7 @@ function odExtract(i){
 function collectSt(){
   for(const i of document.querySelectorAll('[data-o]')){cfg.owners[i.dataset.o][i.dataset.f]=i.dataset.f==='vz'?+i.value||0:i.value}
   for(const i of document.querySelectorAll('[data-u]')){const u=cfg.units.find(x=>x.id===i.dataset.u),f=i.dataset.f;u[f]=['area','vz','grundsteuer'].includes(f)?(+i.value||0):i.value;if(u.owner==='B')u.name=''}
-  cfg.forecast=cfg.forecast||{};cfg.forecast.g=+$('#fg').value||0;cfg.forecast.ov={};
+  cfg.forecast=cfg.forecast||{};cfg.forecast.g=+$('#fg').value||0;cfg.forecast.buf=$('#fb').value===''?2:+$('#fb').value;cfg.forecast.ov={};
   for(const i of document.querySelectorAll('[data-fov]'))if(i.value!=='')cfg.forecast.ov[i.dataset.fov]=+i.value;
   for(const i of document.querySelectorAll('[data-ai]')){const a=cfg.arts[+i.dataset.ai],f=i.dataset.f;a[f]=(f==='u'||f==='old')?(i.checked?1:0):i.value}
   cfg.nachtragJahr=+$('#nj').value||0;cfg.mieterNote=$('#mn').value.trim();buildArts();
@@ -363,7 +374,7 @@ function collectSt(){
 /* ---------- Events ---------- */
 document.addEventListener('click',async ev=>{
   const a=ev.target.closest('[data-act]');if(!a)return;ev.preventDefault();const k=a.dataset.act;
-  if(k==='tab'){tab=a.dataset.k;render()}
+  if(k==='tab'){tab=a.dataset.k;render();window.scrollTo(0,0)}
   else if(k==='new'){draft={id:null,art:Object.keys(ARTS).find(k=>!(k in WATER))||'wasser',amount:'',date:new Date().toISOString().slice(0,10),label:'',beleg:''};render()}
   else if(k==='edit'){const i=costs[year].find(x=>x.id===a.dataset.id);draft={...i};render()}
   else if(k==='dcancel'){draft=null;render()}
