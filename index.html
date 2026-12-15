@@ -203,7 +203,7 @@ function vRg(){
   }
   if(!items.length)h+='<div class="card mu">Keine Rechnungen'+(rgF==='miss'?' ohne Beleg ✓':'')+'.</div>';
   h+=`<details class="card" data-sec="bel"><summary>Belege zuordnen (Dateien wählen)</summary><div class="row w"><button class="b s" data-act="pick">Belegdateien wählen</button><span class="mu">Wählen Sie mehrere Dateien auf einmal (z. B. den ganzen Jahresordner). Dateien mit dem Namen einer erfassten Rechnung werden automatisch zugeordnet und bleiben nur auf diesem Gerät.</span></div>`;
-  if(od.files)h+=`<table>${od.files.map((f,i)=>{const done=items.some(x=>x.beleg===f.name);return `<tr><td>${esc(f.name)}<div class="mu">${done?'<span class="ok">erfasst</span>':'noch nicht erfasst'}</div></td><td class="n"><button class="b s" data-act="ext" data-i="${i}">Erfassen</button></td></tr>`}).join('')}</table>`;
+  if(od.files)h+=od.files.map((f,i)=>{const linked=items.filter(x=>bset.has(bkey(x.id))&&x.beleg===f.name);return `<div style="border-top:1px solid var(--bd);padding:8px 0"><div style="word-break:break-all">${esc(f.name)}</div><div class="mu">${linked.length?'<span class="ok">zugeordnet: '+linked.map(x=>esc(x.label)).join(', ')+'</span>':'noch keiner Rechnung zugeordnet'}</div><div class="grid" style="margin-top:6px"><select data-assign="${i}"><option value="">Rechnung zuordnen …</option>${items.map(x=>`<option value="${esc(x.id)}">${esc(dmy(x.date).slice(0,5))} · ${esc(x.label)} · ${f2(x.amount)} €</option>`).join('')}</select><button class="b s" data-act="ext" data-i="${i}">Als neue Rechnung</button></div></div>`}).join('');
   return h+'</details>';
 }
 function formDraft(){
@@ -493,6 +493,10 @@ document.addEventListener('click',async ev=>{
 });
 document.addEventListener('change',async ev=>{
   const t=ev.target;
+  if(t.dataset&&t.dataset.assign!==undefined&&t.value){
+    const f=od.files[+t.dataset.assign],it=costs[year].find(x=>x.id===t.value);
+    if(f&&it&&f.file){await bput(bkey(it.id),f.file);it.beleg=f.name;it.nb=false;it.why='';await saveCosts(year);busy='„'+f.name+'“ zu „'+it.label+'“ zugeordnet.'}
+    render();return}
   if(t.id==='impf'&&t.files[0]){
     try{const j=JSON.parse(await t.files[0].text());if(!j['weg/config'])throw 0;for(const k of Object.keys(store))delete store[k];Object.assign(store,j);persist();await loadAll();busy='Importiert.'}catch(e){busy='Datei ungültig.'}
     t.value='';render()}
