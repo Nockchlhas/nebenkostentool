@@ -202,7 +202,7 @@ function vRg(){
     h+=`<details class="card" data-sec="rg_${esc(k)}" data-def="1"><summary><span>${esc(ARTS[k]?.[0]||k)}${m?` <span class="wa" style="font-size:12px;font-weight:400">· ${m} ohne Beleg</span>`:''}</span><span>${eur(sum)}</span></summary>${it.map(i=>`<div class="inv" data-act="edit" data-id="${i.id}"><div class="d">${esc((i.date||'').slice(8,10)+'.'+(i.date||'').slice(5,7)+'.')}</div><div class="t"><div>${esc(i.label||'')}</div><div class="mu ell">${i.beleg?'📎 '+esc(i.beleg):i.nb?'○ Kein Beleg'+(i.why?': '+esc(i.why):''):'<span class="wa">⚠ Beleg fehlt</span>'}</div></div><div class="a">${eur(i.amount)}${bset.has(bkey(i.id))?`<div><a href="#" data-act="view" data-id="${i.id}" style="font-size:12px;font-weight:400">👁 ansehen</a></div>`:''}</div></div>`).join('')}</details>`;
   }
   if(!items.length)h+='<div class="card mu">Keine Rechnungen'+(rgF==='miss'?' ohne Beleg ✓':'')+'.</div>';
-  h+=`<details class="card" data-sec="bel"><summary>Belege vom Gerät zuordnen</summary><div class="row w"><button class="b s" data-act="pick">Belegdateien wählen</button><span class="mu">Nur die Dateinamen werden gemerkt, die Dateien bleiben auf dem Gerät.</span></div>`;
+  h+=`<details class="card" data-sec="bel"><summary>Belege zuordnen (Dateien wählen)</summary><div class="row w"><button class="b s" data-act="pick">Belegdateien wählen</button><span class="mu">Wählen Sie mehrere Dateien auf einmal (z. B. den ganzen Jahresordner). Dateien mit dem Namen einer erfassten Rechnung werden automatisch zugeordnet und bleiben nur auf diesem Gerät.</span></div>`;
   if(od.files)h+=`<table>${od.files.map((f,i)=>{const done=items.some(x=>x.beleg===f.name);return `<tr><td>${esc(f.name)}<div class="mu">${done?'<span class="ok">erfasst</span>':'noch nicht erfasst'}</div></td><td class="n"><button class="b s" data-act="ext" data-i="${i}">Erfassen</button></td></tr>`}).join('')}</table>`;
   return h+'</details>';
 }
@@ -434,7 +434,13 @@ async function attachFile(file){
   if(!draft.label)draft.label=file.name.replace(/\.[^.]+$/,'');
   render();
 }
-function pickBelege(){let i=document.getElementById('belf');if(!i){i=document.createElement('input');i.type='file';i.id='belf';i.multiple=true;i.style.display='none';document.body.appendChild(i);i.addEventListener('change',()=>{od={files:[...i.files].map(f=>({name:f.name,file:f})),err:''};i.value='';render()})}i.click()}
+async function autoMatch(){
+  let n=0;const files=od.files||[];
+  for(const f of files){for(const it of costs[year]||[]){if(it.beleg&&it.beleg.toLowerCase()===f.name.toLowerCase()){await bput(bkey(it.id),f.file);n++}}}
+  busy=n?n+' Beleg'+(n>1?'e':'')+' automatisch zugeordnet – jetzt mit 👁 ansehbar.':'Keine Datei passte zum Dateinamen einer Rechnung. Wählen Sie „Erfassen“ oder hängen Sie die Datei an der Rechnung an.';
+  render();
+}
+function pickBelege(){let i=document.getElementById('belf');if(!i){i=document.createElement('input');i.type='file';i.id='belf';i.multiple=true;i.style.display='none';document.body.appendChild(i);i.addEventListener('change',()=>{od={files:[...i.files].map(f=>({name:f.name,file:f})),err:''};i.value='';autoMatch()})}i.click()}
 function odExtract(i){
   const f=od.files[i],n=f.name.toLowerCase();
   const art=(cfg.arts.find(a=>(a.kw||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean).some(x=>n.includes(x)))||{}).k||'sonst';
