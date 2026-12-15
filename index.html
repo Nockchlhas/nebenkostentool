@@ -193,13 +193,13 @@ function vRg(){
   const miss=all.filter(i=>!i.beleg&&!i.nb),tot=r2(all.reduce((x,i)=>x+(+i.amount||0),0));
   const items=rgF==='miss'?miss:all;
   let h=`<div class="card"><div class="row"><div><div class="mu">Rechnungen ${year}</div><div class="big">${eur(tot)}</div><div class="mu">${all.length} Posten · ${all.length-miss.length} mit Beleg${miss.length?` · <span class="wa">${miss.length} ohne</span>`:''}</div></div><button class="b" data-act="new">+ Neu</button></div>
-  <div class="row w" style="margin-top:10px;justify-content:flex-start"><button class="b ${rgF==='all'?'':'s'}" data-act="rgf" data-f="all">Alle</button><button class="b ${rgF==='miss'?'':'s'}" data-act="rgf" data-f="miss">Ohne Beleg (${miss.length})</button></div></div>`;
+  <div class="row w" style="margin-top:10px;justify-content:flex-start"><button class="b ${rgF==='all'?'':'s'}" data-act="rgf" data-f="all">Alle</button><button class="b ${rgF==='miss'?'':'s'}" data-act="rgf" data-f="miss">Ohne Beleg (${miss.length})</button><button class="b s" data-act="goBel">📎 Belege zuordnen</button></div></div>`;
   if(draft)h+=formDraft();
   const keys=Object.keys(ARTS).concat([...new Set(items.map(i=>i.art))].filter(k=>!ARTS[k]));
   for(const k of keys){
     const it=items.filter(i=>i.art===k);if(!it.length)continue;
     const sum=r2(it.reduce((x,i)=>x+(+i.amount||0),0)),m=it.filter(i=>!i.beleg&&!i.nb).length;
-    h+=`<details class="card" data-sec="rg_${esc(k)}" data-def="1"><summary><span>${esc(ARTS[k]?.[0]||k)}${m?` <span class="wa" style="font-size:12px;font-weight:400">· ${m} ohne Beleg</span>`:''}</span><span>${eur(sum)}</span></summary>${it.map(i=>`<div class="inv" data-act="edit" data-id="${i.id}"><div class="d">${esc((i.date||'').slice(8,10)+'.'+(i.date||'').slice(5,7)+'.')}</div><div class="t"><div>${esc(i.label||'')}</div><div class="mu ell">${i.beleg?'📎 '+esc(i.beleg):i.nb?'○ Kein Beleg'+(i.why?': '+esc(i.why):''):'<span class="wa">⚠ Beleg fehlt</span>'}</div></div><div class="a">${eur(i.amount)}${bset.has(bkey(i.id))?`<div><a href="#" data-act="view" data-id="${i.id}" style="font-size:12px;font-weight:400">👁 ansehen</a></div>`:''}</div></div>`).join('')}</details>`;
+    h+=`<details class="card" data-sec="rg_${esc(k)}" data-def="1"><summary><span>${esc(ARTS[k]?.[0]||k)}${m?` <span class="wa" style="font-size:12px;font-weight:400">· ${m} ohne Beleg</span>`:''}</span><span>${eur(sum)}</span></summary>${it.map(i=>`<div class="inv" data-act="edit" data-id="${i.id}"><div class="d">${esc((i.date||'').slice(8,10)+'.'+(i.date||'').slice(5,7)+'.')}</div><div class="t"><div>${esc(i.label||'')}</div><div class="mu ell">${i.beleg?'📎 '+esc(i.beleg):i.nb?'○ Kein Beleg'+(i.why?': '+esc(i.why):''):'<span class="wa">⚠ Beleg fehlt</span>'}</div>${!bset.has(bkey(i.id))?`<a href="#" data-act="addb" data-id="${i.id}" style="font-size:13px">📎 Beleg hinzufügen</a>`:''}</div><div class="a">${eur(i.amount)}${bset.has(bkey(i.id))?`<div><a href="#" data-act="view" data-id="${i.id}" style="font-size:12px;font-weight:400">👁 ansehen</a></div>`:''}</div></div>`).join('')}</details>`;
   }
   if(!items.length)h+='<div class="card mu">Keine Rechnungen'+(rgF==='miss'?' ohne Beleg ✓':'')+'.</div>';
   h+=`<details class="card" data-sec="bel"><summary>Belege zuordnen (Dateien wählen)</summary><div class="row w"><button class="b s" data-act="pick">Belegdateien wählen</button><span class="mu">Wählen Sie mehrere Dateien auf einmal (z. B. den ganzen Jahresordner). Dateien mit dem Namen einer erfassten Rechnung werden automatisch zugeordnet und bleiben nur auf diesem Gerät.</span></div>`;
@@ -276,7 +276,7 @@ function vSt(){
   <div style="margin-top:8px"><button class="b s" data-act="addart">+ Kostenart</button></div></details>`;
   h+=`<details class="card" data-sec="prog">${SUM('Prognose & Puffer','+'+(cfg.forecast?.g??3)+' % Preissteigerung · '+(cfg.forecast?.buf??2)+' % Puffer')}<div class="grid"><div><label>Preissteigerung %</label><input id="fg" type="number" step="0.1" value="${esc(cfg.forecast?.g??3)}"></div><div><label>Puffer / Ausfallwagnis %</label><input id="fb" type="number" step="0.1" value="${esc(cfg.forecast?.buf??2)}"></div></div>
   <details class="sub" data-sec="fov"><summary><span>Feste Jahreswerte je Kostenart<div class="mu sm">leer = Vorjahr + Steigerung</div></span></summary><div class="grid">${Object.entries(ARTS).filter(([k])=>k!=='wasser_var'&&k!=='wasser_fix').map(([k,v])=>`<div><label>${esc(v[0])} €/Jahr</label><input type="number" step="0.01" data-fov="${k}" value="${esc(cfg.forecast?.ov?.[k]??'')}"></div>`).join('')}</div></details></details>`;
-  h+=`<details class="card" data-sec="dat">${SUM('Daten & Sicherung','Export und Import als Datei')}<p class="mu">Die Daten liegen nur auf diesem Gerät. Sichern Sie regelmäßig per Export und legen Sie die Datei z. B. in Ihrer Cloud ab. Angehängte Belege (PDF/Foto) bleiben nur auf diesem Gerät und sind nicht im Export enthalten.</p><div class="row w"><button class="b" data-act="exp">Export (Datei)</button><button class="b s" data-act="imp">Import (Datei)</button></div></details>`;
+  h+=`<details class="card" data-sec="dat">${SUM('Daten & Sicherung','Export und Import als Datei')}<p class="mu">Die Daten liegen nur auf diesem Gerät. Sichern Sie regelmäßig per Export und legen Sie die Datei z. B. in Ihrer Cloud ab. Angehängte Belege (PDF/Foto) sichern Sie getrennt mit „Belege exportieren“ (eigene Datei, kann groß sein).</p><div class="row w"><button class="b" data-act="exp">Export (Datei)</button><button class="b s" data-act="imp">Import (Datei)</button></div><div class="row w" style="margin-top:8px"><button class="b" data-act="expb">Belege exportieren</button><span class="mu">Import: gleiche Schaltfläche „Import (Datei)“ mit der Belege-Datei.</span></div></details>`;
   h+=`<div class="savebar"><button class="b" style="width:100%" data-act="savecfg">Einstellungen speichern</button></div>`;
   return h;
 }
@@ -468,6 +468,8 @@ document.addEventListener('click',async ev=>{
     if(!ids.length){busy='Bitte mindestens eine Rechnung ankreuzen.';render();return}
     for(const id of ids){const it=costs[year].find(x=>x.id===id);if(it&&f.file){await bput(bkey(id),f.file);it.beleg=f.name;it.nb=false;it.why=''}}
     await saveCosts(year);busy='„'+f.name+'“ zu '+ids.length+' Rechnung'+(ids.length>1?'en':'')+' zugeordnet.';render()}
+  else if(k==='goBel'){openSec.bel=true;render();setTimeout(()=>{const e=document.querySelector('[data-sec=bel]');e&&e.scrollIntoView({behavior:'smooth'})},50)}
+  else if(k==='addb'){window._addb=a.dataset.id;let f=document.getElementById('addf');if(!f){f=document.createElement('input');f.type='file';f.id='addf';f.accept='application/pdf,image/*';f.style.display='none';document.body.appendChild(f);f.addEventListener('change',async()=>{const file=f.files[0],id=window._addb;f.value='';if(!file)return;const it=costs[year].find(x=>x.id===id);if(!it)return;await bput(bkey(id),file);it.beleg=file.name;it.nb=false;it.why='';await saveCosts(year);busy='Beleg zu „'+it.label+'“ gespeichert.';render()})}f.click()}
   else if(k==='vclose'){$('#viewer').classList.remove('on');vBlob=null;$('#vb').innerHTML=''}
   else if(k==='vz'){vz=Math.max(0.6,Math.min(4,vz+(+a.dataset.d)*0.4));if(vBlob)renderViewer()}
   else if(k==='dsave'){
@@ -482,6 +484,15 @@ document.addEventListener('click',async ev=>{
   else if(k==='gozl'){tab='zl';render();window.scrollTo(0,0)}
   else if(k==='rgf'){rgF=a.dataset.f;render()}
   else if(k==='ext')odExtract(+a.dataset.i);
+  else if(k==='expb'){
+    busy='Belege werden gepackt …';render();
+    try{const keys=await bop('readonly',x=>x.getAllKeys()),files={},map={},enc=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(b)});
+      for(const k of keys){const b=await bget(k),h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',await b.arrayBuffer()))].map(x=>x.toString(16).padStart(2,'0')).join('');
+        if(!files[h])files[h]={type:b.type,b64:await enc(b)};map[k]=h}
+      if(!keys.length){busy='Keine Belege gespeichert.';render();return}
+      await save('nebenkosten-belege.json',new Blob([JSON.stringify({_belege:{files,map}})],{type:'application/json'}));busy=keys.length+' Belege exportiert.'}
+    catch(e){busy='Export der Belege fehlgeschlagen.'}
+    render()}
   else if(k==='exp'){save('nebenkosten-daten.json',new Blob([JSON.stringify(store)],{type:'application/json'}))}
   else if(k==='imp'){impInput().click()}
   else if(k==='addread'){const v=parseFloat($('#r_v').value);if(isNaN(v)){busy='Zählerstand fehlt.';render();return}
@@ -498,7 +509,10 @@ document.addEventListener('click',async ev=>{
 document.addEventListener('change',async ev=>{
   const t=ev.target;
   if(t.id==='impf'&&t.files[0]){
-    try{const j=JSON.parse(await t.files[0].text());if(!j['weg/config'])throw 0;for(const k of Object.keys(store))delete store[k];Object.assign(store,j);persist();await loadAll();busy='Importiert.'}catch(e){busy='Datei ungültig.'}
+    try{const j=JSON.parse(await t.files[0].text());
+      if(j._belege){const B=j._belege;const blobs={};for(const h in B.files)blobs[h]=await (await fetch('data:'+(B.files[h].type||'application/pdf')+';base64,'+B.files[h].b64)).blob();
+        let n=0;for(const k in B.map){await bput(k,blobs[B.map[k]]);n++}busy=n+' Belege importiert.';t.value='';render();return}
+      if(!j['weg/config'])throw 0;for(const k of Object.keys(store))delete store[k];Object.assign(store,j);persist();await loadAll();busy='Importiert.'}catch(e){busy='Datei ungültig.'}
     t.value='';render()}
   else if(t.dataset&&t.dataset.meter){
     const id=t.dataset.meter,f=t.dataset.f;
